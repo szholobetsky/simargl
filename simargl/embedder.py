@@ -3,8 +3,8 @@
 Usage:
     emb = get_embedder('bge-small')
     emb = get_embedder('bge-large')
-    emb = get_embedder('ollama://nomic-embed-text')
-    emb = get_embedder('ollama://nomic-embed-text@localhost:11434')
+    emb = get_embedder('ollama://nomic-embed-text')          # Ollama at the address of Settings / --host
+    emb = get_embedder('ollama://nomic-embed-text@192.168.1.10:11434')
     emb = get_embedder('openai://localhost:1234/nomic-embed-text')   # LM Studio
     emb = get_embedder('openai://localhost:8080/all-minilm')         # llama.cpp
     vectors = emb.encode(['text1', 'text2'])   # float32, L2-normalized, shape (N, dim)
@@ -12,12 +12,24 @@ Usage:
 openai:// means OpenAI-compatible API — works with LM Studio, llama.cpp server,
 LiteLLM, Jan, Koboldcpp, or any server that exposes POST /v1/embeddings.
 No cloud required.
+
+Where Ollama is:
+  1. --host of the command line (set_host)
+  2. simargl's Settings: "ollama_host" in ~/.simargl/config.json (the web UI's Settings tab)
+  3. the host written in the index's model key (ollama://name@host)
+  4. this machine, 127.0.0.1:11434 (not "localhost": on Windows it tries ::1 first and waits ~2 s
+     a request, Ollama listening on IPv4 only)
+No Ollama there, or not the model -> an error saying what to set (Settings, --host, --model).
+The model for NEW indexes: --model, else Settings "model", else config.DEFAULT_MODEL; a search
+always uses the model its index was built with.
 """
 from __future__ import annotations
 
+import os
 import urllib.request
 import urllib.error
 import json
+from pathlib import Path
 
 import sys
 import numpy as np
@@ -81,15 +93,15 @@ class OllamaEmbedder(BaseEmbedder):
     """Calls POST {host}/api/embed — Ollama new batch API (v0.1.26+).
 
     model_key formats:
-      ollama://nomic-embed-text                  → localhost:11434
-      ollama://nomic-embed-text@192.168.1.10     → remote machine port 11434
+      ollama://nomic-embed-text                  → --host / Settings (ollama_host) / 127.0.0.1:11434
+      ollama://nomic-embed-text@192.168.1.10     → that machine, port 11434, when neither is set
       ollama://nomic-embed-text@192.168.1.10:9999
     """
 
     # /api/embed takes a list: texts go OLLAMA_BATCH per request instead of one request each
     index_flush_size = OLLAMA_BATCH * 4
 
-    def __init__(self, model_name: str, host: str = "http://localhost:11434"):
+    def __init__(self, model_name: str, host: str):
         self._model = model_name
         self._host = host.rstrip("/")
         self._url = f"{self._host}/api/embed"
@@ -110,7 +122,12 @@ class OllamaEmbedder(BaseEmbedder):
             with urllib.request.urlopen(req, timeout=60) as resp:
                 data = json.loads(resp.read())
         except urllib.error.HTTPError as e:
-            raise RuntimeError(f"Ollama error {e.code}: {e.read().decode()}") from e
+            body = e.read().decode(errors="replace")
+            if e.code == 404 or "not found" in body.lower():
+                raise RuntimeError(no_model_message(self._model, self._host)) from e
+            raise RuntimeError(f"Ollama error {e.code}: {body}") from e
+        except (urllib.error.URLError, OSError) as e:
+            raise RuntimeError(no_ollama_message(self._host, e)) from e
         return data["embeddings"]
 
     def encode(self, texts: list[str], batch_size: int = OLLAMA_BATCH) -> np.ndarray:
@@ -171,21 +188,109 @@ class OpenAICompatibleEmbedder(BaseEmbedder):
         return self._normalize(arr)
 
 
-def parse_ollama_key(model_key: str) -> tuple[str, str]:
-    """'ollama://name[@host[:port]]' -> (model name, http://host:port)."""
+OLLAMA_PORT = 11434          # Ollama's own port, used when an address names none
+DEFAULT_HOST = f"http://127.0.0.1:{OLLAMA_PORT}"   # nothing set anywhere: Ollama on this machine
+_override: str | None = None
+
+
+def no_ollama_message(host: str, err=None) -> str:
+    why = getattr(err, "reason", err)
+    return (f"no Ollama answers at {host}" + (f" ({why})" if why else "") +
+            ": set the Ollama URL in simargl's Settings (simargl ui -> Settings) or pass --host <address>")
+
+
+def no_model_message(model: str, host: str) -> str:
+    return (f"Ollama at {host} has no model '{model}': pull it (simargl download --model ollama://{model}, "
+            f"or Pull on the Index tab), or choose another: Settings -> model / --model when indexing; "
+            f"another Ollama: Settings -> Ollama URL / --host")
+
+
+def config_path() -> Path:
+    return Path.home() / ".simargl" / "config.json"
+
+
+def normalize_host(host: str) -> str:
+    """'panteon.local' / '192.168.1.10:9999' / 'http://h:1' -> 'http://host:port' ('' stays '')."""
+    h = (host or "").strip().rstrip("/")
+    if not h:
+        return ""
+    if "://" not in h:
+        h = "http://" + h
+    if ":" not in h.split("//", 1)[1]:
+        h += f":{OLLAMA_PORT}"
+    return h
+
+
+def _read_config() -> dict:
+    try:
+        cfg = json.loads(config_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return cfg if isinstance(cfg, dict) else {}
+
+
+def settings_host() -> str:
+    """simargl's own Settings: "ollama_host" in ~/.simargl/config.json ('' when not set)."""
+    return normalize_host(_read_config().get("ollama_host") or "")
+
+
+def settings_model() -> str:
+    """simargl's own Settings: "model" for new indexes ('' when not set)."""
+    return str(_read_config().get("model") or "").strip()
+
+
+def default_model() -> str:
+    """The model of a NEW index when --model is not given: Settings, else config.DEFAULT_MODEL."""
+    return settings_model() or DEFAULT_MODEL
+
+
+def save_settings(ollama_host: str | None = None, model: str | None = None) -> dict:
+    """Write "ollama_host" / "model" into ~/.simargl/config.json, merged with the keys already there
+    (netguard's password keys live in the same file); None = left as it is, '' = not set."""
+    cfg = _read_config()
+    if ollama_host is not None:
+        cfg["ollama_host"] = normalize_host(ollama_host)
+    if model is not None:
+        cfg["model"] = model.strip()
+    p = config_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, p)
+    return cfg
+
+
+def save_settings_host(host: str) -> str:
+    return save_settings(ollama_host=host)["ollama_host"]
+
+
+def set_host(host: str | None) -> None:
+    """The command line's --host: wins over Settings and over a host written in a model key."""
+    global _override
+    _override = normalize_host(host or "") or None
+
+
+def split_ollama_key(model_key: str) -> tuple[str, str]:
+    """'ollama://name[@host[:port]]' -> (model name, the key's own host or '')."""
     rest = model_key[len("ollama://"):]
     if "@" in rest:
         model_name, host_part = rest.rsplit("@", 1)
-        if "://" not in host_part:
-            host_part = "http://" + host_part
-        if ":" not in host_part.split("//", 1)[1]:
-            host_part = host_part + ":11434"
-    else:
-        model_name, host_part = rest, "http://localhost:11434"
-    return model_name, host_part
+        return model_name, normalize_host(host_part)
+    return rest, ""
 
 
-def ollama_models(host: str = "http://localhost:11434", timeout: float = 3) -> list[str]:
+def resolve_host(key_host: str = "") -> str:
+    """--host, else Settings, else the key's own host, else this machine (DEFAULT_HOST)."""
+    return _override or settings_host() or normalize_host(key_host) or DEFAULT_HOST
+
+
+def parse_ollama_key(model_key: str) -> tuple[str, str]:
+    """'ollama://name[@host[:port]]' -> (model name, http://host:port) — the host as resolve_host decides."""
+    model_name, key_host = split_ollama_key(model_key)
+    return model_name, resolve_host(key_host)
+
+
+def ollama_models(host: str, timeout: float = 3) -> list[str]:
     """Models Ollama has at `host` ([] if it does not answer)."""
     try:
         with urllib.request.urlopen(f"{host.rstrip('/')}/api/tags", timeout=timeout) as resp:
@@ -201,7 +306,13 @@ def ollama_pull(model_key: str, log=print) -> None:
     req = urllib.request.Request(f"{host}/api/pull", data=json.dumps({"model": model_name}).encode(),
                                  headers={"Content-Type": "application/json"}, method="POST")
     last = ""
-    with urllib.request.urlopen(req, timeout=3600) as resp:
+    try:
+        resp = urllib.request.urlopen(req, timeout=3600)
+    except urllib.error.HTTPError:
+        raise
+    except (urllib.error.URLError, OSError) as e:
+        raise RuntimeError(no_ollama_message(host, e)) from e
+    with resp:
         for line in resp:
             try:
                 ev = json.loads(line)
@@ -231,17 +342,20 @@ def get_embedder(model_key: str = DEFAULT_MODEL) -> BaseEmbedder:
     model_key formats:
       'bge-small'                               → SentenceTransformerEmbedder (local, CPU/GPU)
       'bge-large'                               → SentenceTransformerEmbedder (local, CPU/GPU)
-      'ollama://nomic-embed-text'               → OllamaEmbedder (localhost:11434)
+      'ollama://nomic-embed-text'               → OllamaEmbedder (--host / Settings / 127.0.0.1)
       'ollama://nomic-embed-text@host:port'     → OllamaEmbedder (remote)
       'openai://localhost:1234/nomic-embed-text' → OpenAICompatibleEmbedder (LM Studio)
       'openai://localhost:8080/all-minilm'      → OpenAICompatibleEmbedder (llama.cpp)
     """
-    if model_key not in _cache:
-        if model_key.startswith("ollama://"):
-            model_name, host_part = parse_ollama_key(model_key)
-            _cache[model_key] = OllamaEmbedder(model_name, host=host_part)
+    if model_key.startswith("ollama://"):
+        model_name, host_part = parse_ollama_key(model_key)
+        ck = f"{model_key} -> {host_part}"            # the address can change (Settings saved, --host)
+        if ck not in _cache:
+            _cache[ck] = OllamaEmbedder(model_name, host=host_part)
+        return _cache[ck]
 
-        elif model_key.startswith("openai://"):
+    if model_key not in _cache:
+        if model_key.startswith("openai://"):
             rest = model_key[len("openai://"):]
             if "/" in rest:
                 host_part, model_name = rest.rsplit("/", 1)

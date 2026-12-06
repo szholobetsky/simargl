@@ -40,6 +40,12 @@ _STOPWORDS = {
 }
 
 
+def hidden(path):
+    """A path with a part starting with a dot (.github/workflows/x.yml, .pre-commit-config.yaml):
+    left out by every tool of the pantheon — a dot means "not the project's content"."""
+    return any(p.startswith(".") and p not in (".", "..") for p in str(path).replace("\\", "/").split("/"))
+
+
 def _tokenize(text: str) -> list[str]:
     """Split text into lowercase alpha tokens, filter stopwords and short tokens."""
     tokens = re.findall(r'[A-Za-z][A-Za-z0-9_]*', text)
@@ -154,15 +160,19 @@ def search(
     query_vec = embedder.encode([query])[0]  # (dim,) float32
 
     if mode == "file":
-        return _search_file(backend, query_vec, dim, top_n, top_m, exclude_blackholes, coverage_penalty, score_blend)
-    if mode == "task":
-        return _search_task(backend, query_vec, dim, top_n, top_k, top_m, sort, include_diff, meta)
-    if mode == "aggr":
-        return _search_aggr(backend, query_vec, dim, top_n, top_k, top_m, include_diff, meta, exclude_blackholes, coverage_penalty, score_blend)
-    if mode == "refine":
-        return _search_refine(backend, query, query_vec, dim, embedder, top_n, top_m,
-                              exclude_blackholes, coverage_penalty, score_blend,
-                              refine_top_k, refine_top_m)
+        r = _search_file(backend, query_vec, dim, top_n, top_m, exclude_blackholes, coverage_penalty, score_blend)
+    elif mode == "task":
+        r = _search_task(backend, query_vec, dim, top_n, top_k, top_m, sort, include_diff, meta)
+    elif mode == "aggr":
+        r = _search_aggr(backend, query_vec, dim, top_n, top_k, top_m, include_diff, meta, exclude_blackholes, coverage_penalty, score_blend)
+    else:
+        r = _search_refine(backend, query, query_vec, dim, embedder, top_n, top_m,
+                           exclude_blackholes, coverage_penalty, score_blend,
+                           refine_top_k, refine_top_m)
+    if any(hidden(f["path"]) for f in r.get("files", [])):   # .github/... from the history: no dot path in any tool
+        r["files"] = [f for f in r["files"] if not hidden(f["path"])]
+        r["modules"] = _aggregate_modules(r["files"], top_m)
+    return r
 
 
 # ------------------------------------------------------------------ file mode
@@ -201,12 +211,14 @@ def _search_task(backend, query_vec, dim, top_n, top_k, top_m, sort, include_dif
         for hit in unit_hits:
             for uf in backend.get_unit_files(hit["unit_id"]):
                 fp = uf["file_path"]
-                file_scores[fp] = max(file_scores.get(fp, 0.0), hit["score"])
+                if not hidden(fp):                 # before the top_n cut
+                    file_scores[fp] = max(file_scores.get(fp, 0.0), hit["score"])
     else:  # freq
         freq: Counter = Counter()
         for hit in unit_hits:
             for uf in backend.get_unit_files(hit["unit_id"]):
-                freq[uf["file_path"]] += 1
+                if not hidden(uf["file_path"]):
+                    freq[uf["file_path"]] += 1
         file_scores = {fp: float(cnt) for fp, cnt in freq.items()}
 
     files = sorted(

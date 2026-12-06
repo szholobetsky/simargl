@@ -61,12 +61,25 @@ pip install "simargl[torch]"     # + local models via sentence-transformers (bge
 pip install "simargl[mcp]"       # + the MCP server (simargl serve, simargl-mcp)
 pip install "simargl[http]"      # + MCP over HTTP/SSE (remote agents, LAN)
 pip install "simargl[postgres]"  # + the PostgreSQL / pgvector backend
-pip install "simargl[gradio]"    # + the older Gradio UI (simargl ui --gradio)
 pip install "simargl[all]"       # torch + MCP + HTTP
 ```
 
 Python 3.10+. The core has no torch, so it installs anywhere Python runs; the embedding model can
 run in Ollama on the same machine or another one.
+
+On an Android phone (Termux), install numpy and scipy (scipy comes with gamayun, used by
+triangulation) from Termux's own packages first: they are compiled for ARM there, while pip would
+try to build them from source (a long build that needs compilers and often fails). pip then sees
+them installed and does not touch them:
+
+```bash
+pkg update && pkg install python python-numpy python-scipy
+pip install simargl
+```
+
+In a virtual environment, create it with `python -m venv --system-site-packages`, or it will not
+see the packages from `pkg`. The whole phone setup is in
+[Running on another machine or a phone](#running-on-another-machine-or-a-phone).
 
 ---
 
@@ -92,6 +105,38 @@ last run.
 
 ---
 
+## Open it to the network
+
+By default `simargl ui` listens on `127.0.0.1`: only this computer can open http://127.0.0.1:8099/.
+To let other devices open it (a phone, a teammate's laptop):
+
+```bash
+simargl ui --bind 0.0.0.0
+```
+
+or once for every start, by hand in `~/.simargl/config.json`:
+
+```json
+{"bind": "0.0.0.0"}
+```
+
+`--bind` wins over the file. No page can write `bind` — only a person editing the file. Then open
+`http://<this machine's IP>:8099/` on the other device. With no password every page warns where
+it is visible: set one with the lock button in the corner (HTTP Basic auth, kept in the same file
+as `auth_user` / `auth_pass`), or mark the network as private there.
+
+Whatever the address, requests are checked:
+
+- a `Host` that is not this machine gets 421 (the guard against DNS rebinding). An IP, `localhost`,
+  a name without a dot (`minipc`), `.local` / `.lan` and this computer's own name pass; a name of
+  yours with dots (a domain behind a proxy) goes into `"allowed_hosts": ["tools.example.org"]` in
+  the same file;
+- a browser request from another site gets 403; curl and the other tools pass.
+
+The same rules hold for `simargl serve --http` (MCP over HTTP): `--bind 0.0.0.0` or `"bind"` in the file.
+
+`--host` is never where a pantheon tool listens: where a tool has `--host`, it is the Ollama address.
+
 ## Commands
 
 | Command | What it does |
@@ -105,7 +150,7 @@ last run.
 | `simargl status` | What an index holds |
 | `simargl vacuum` | Reclaim the space of deleted vectors |
 | `simargl download [--model M]` | Get an embedding model ready |
-| `simargl ui [--port 8099] [--host 0.0.0.0] [--root FOLDER]` | The web UI |
+| `simargl ui [--port 8099] [--bind 0.0.0.0] [--root FOLDER]` | The web UI |
 | `simargl serve [--http --port 8765]` | The MCP server (also `simargl-mcp`) |
 | `simargl about` | Version and authorship |
 
@@ -167,6 +212,18 @@ otherwise. An index records its model in `meta.json`, and every search uses that
 --model ollama://granite-embedding:30m            # default
 --model ollama://nomic-embed-text
 --model ollama://nomic-embed-text@192.168.1.10    # Ollama on another machine
+```
+
+Where Ollama is: `--host <address>` on the command line (`download`, `index`, `search`, `rrf`,
+`retrieve`, `blackhole`, `triangulate`; as in 1bcoder), else simargl's **Settings** tab → Ollama URL
+(`ollama_host` in `~/.simargl/config.json`, simargl's own), else a host written in the model key,
+else this machine, `127.0.0.1:11434` (not `localhost`: on Windows it tries `::1` first and waits ~2 s
+a request). No Ollama there, or not the model, stops with an error saying what to set (Settings,
+`--host`, `--model`). Port 11434 when the address names none. The model of a new index: `--model`
+(`index`, `download`), else Settings → model, else the default; a search always uses the model its
+index was built with.
+
+```bash
 
 # OpenAI-compatible local servers: LM Studio, llama.cpp, LiteLLM, Jan, Koboldcpp
 --model openai://localhost:1234/nomic-embed-text  # LM Studio
@@ -186,9 +243,11 @@ otherwise. An index records its model in `meta.json`, and every search uses that
 
 ```bash
 simargl ui                          # http://127.0.0.1:8099/
-simargl ui --host 0.0.0.0           # reachable from other devices on the LAN
+simargl ui --bind 0.0.0.0           # reachable from other devices on the LAN
 simargl ui --root ~/projects        # look for .simargl stores under this folder
 ```
+
+Listens on `127.0.0.1` — see [Open it to the network](#open-it-to-the-network).
 
 The UI lists the `.simargl` stores under the folder it was started in and remembers every store
 opened there or indexed by the CLI (`~/.simargl/stores.json`). One store and one index are worked on
@@ -205,11 +264,14 @@ at a time.
   longer has is matched to the moved file or marked *not in today's code*. With a gamayun project,
   a file that changes with at least 1 % of all past tasks (a messages file, the build) is marked a
   *companion*: often part of a change, rarely its core.
+  The fusion itself lives in [magura](https://github.com/szholobetsky/magura) (with the glossary and
+  boyan as fourth and fifth sources): this page and `simargl triangulate` only forward to it.
 - **RRF:** several sources (`task:default`, `file:code`, …) merged by rank.
 - **Retrieve:** the matching text, ready for an LLM.
 - **Blackholes:** files that answer almost any query.
 - **Index:** the embedding models (what each Ollama host has, pull a model), index the history or
   the code, vacuum.
+- **Settings:** the Ollama address (Ollama URL) and the model of new indexes, checked on save.
 - **Status:** what the index holds, and the whole index as a ZIP to search it on another machine
   without re-indexing.
 
@@ -330,7 +392,7 @@ browser or connects an agent.
 
 ```bash
 # on the phone (Termux)
-pkg update && pkg install python git ollama
+pkg update && pkg install python python-numpy python-scipy git ollama   # numpy, scipy prebuilt for ARM
 ollama serve &
 ollama pull nomic-embed-text
 pip install "simargl[http]"
@@ -338,8 +400,8 @@ pip install "simargl[http]"
 simargl index units /sdcard/data/units.db --project myproj --model ollama://nomic-embed-text
 simargl index files /sdcard/repos/my-project --project myproj --model ollama://nomic-embed-text
 
-nohup simargl-mcp --http --port 8765 > ~/.simargl-mcp.log 2>&1 &
-simargl ui --host 0.0.0.0
+nohup simargl-mcp --http --port 8765 --bind 0.0.0.0 > ~/.simargl-mcp.log 2>&1 &
+simargl ui --bind 0.0.0.0
 ```
 
 ```
@@ -418,7 +480,7 @@ Questions, bug reports and suggestions go to its
 
 ## Part of the SIMARGL toolkit
 
-simargl is one of ten tools that together form an **intellectual development support system**:
+simargl is one of thirteen tools that together form an **intellectual development support system**:
 
 | Tool | Role |
 |---|---|
@@ -427,11 +489,14 @@ simargl is one of ten tools that together form an **intellectual development sup
 | **[1bcoder](https://github.com/szholobetsky/1bcoder)** | AI coding assistant for small local models — surgical context management, agents, parallel inference, proc scripts |
 | **[yasna](https://github.com/szholobetsky/yasna)** | Session memory — indexes conversations from all AI agents so you can find what was discussed, when, and where |
 | **[radogast](https://github.com/szholobetsky/radogast)** | Context drift monitor — measures how far an AI agent's conversation has drifted from the original task |
-| **[vyrii](https://github.com/szholobetsky/vyrii)** | Local AI web UI — chat, translate, web research, RAG and file management in the browser (Flask; Gradio optional); powered by Ollama or any OpenAI-compatible backend |
+| **[vyrii](https://github.com/szholobetsky/vyrii)** | Local AI web UI — chat, translate, web research, RAG and file management in the browser (Flask); powered by Ollama or any OpenAI-compatible backend |
 | **[syryn](https://github.com/szholobetsky/syryn)** | Bluetooth identity beacon for headless devices — the device's IP is its Bluetooth name; hostname, mDNS and network interfaces on request |
 | **[alkonost](https://github.com/szholobetsky/alkonost)** | Browser cockpit for 1bcoder's flows — the `deepagent_*` spec pipeline (plan tree → specs → task board) and the glossary (build, browse, search), tuned for small local models |
 | **[gamayun](https://github.com/szholobetsky/gamayun)** | Statistical ontology without an LLM — builds triples of terms, identifiers, files and modules from task history or a folder of documents and code; every triple carries its significance test |
 | **[mokosh](https://github.com/szholobetsky/mokosh)** | Dataset gathering — commits of a git repository and the tasks of its tracker (Jira, GitHub, GitLab, YouTrack) in one SQLite database that the other tools read |
+| **[magura](https://github.com/szholobetsky/magura)** | The image of a term across the code, without a build — glossary term → code names → files; triangulation of simargl, gamayun, svitovyd, the glossary and boyan with each source's singles; a field traced through the layers |
+| **[boyan](https://github.com/szholobetsky/boyan)** | The project's own vocabulary — the names a project uses for its parts, learned from its files and task history without an LLM, and a translator (word2vec on the project) from anyone's words to those names and their files; magura's fifth, independent source |
+| **[khors](https://github.com/szholobetsky/khors)** | Markdown document editor inside vyrii and alkonost — write beside the chat, a small local model rewrites the selection or writes at the cursor (shown as a diff to accept), Save as md / ODT / ODP in a theme with formulas and diagrams as LibreOffice objects |
 
 - **simargl** finds the code related to a task by vector search over the task history (embeddings).
 - **svitovyd** answers: *how is the code structured and what depends on what?*
@@ -443,6 +508,9 @@ simargl is one of ten tools that together form an **intellectual development sup
 - **alkonost** answers: *how do I turn one task description into a reviewed, working plan — and see the project's glossary — without a big model or a big context window?*
 - **gamayun** finds the code related to a task through an ontology of significant links between words, files and modules (no LLM).
 - **mokosh** prepares the initial dataset from version control and the issue tracker.
+- **magura** answers: *where does this business term live in the code, and which files do all the tools point to?*
+- **boyan** answers: *what does this project call the thing I am describing, and where does it live?*
+- **khors** answers: *how do I turn a chat, a plan or my notes into a document I can hand over — a text or slides — with a small model's help?*
 
 Together they cover the full development loop: understand the codebase, find relevant history, work with AI locally, remember what was decided, and verify the context stays on target.
 

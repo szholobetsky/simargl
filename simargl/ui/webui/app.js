@@ -28,6 +28,7 @@ function showTab(name) {
   if (name === 'status' && store()) runStatus();
   if (name === 'rrf') fillSources();
   if (name === 'tri') loadTriSources();
+  if (name === 'settings') loadSettings();
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 
@@ -435,11 +436,29 @@ function drawModels() {
   $('m-info').innerHTML = `<div>${t('model_default', { m: `<code>${esc(m.default)}</code>` })}</div>
     <div>${m.torch ? t('torch_yes', { list: m.local.map(x => `<code>${esc(x)}</code>`).join(', ') }) : t('torch_no')}</div>
     <div style="margin-top:6px"><b>Ollama</b> <span class="dim">${esc(t('ollama_batch', { n: m.ollama_batch }))}</span></div>${ollama}`;
-  const opts = [m.default, ...m.ollama.flatMap(h => h.models.map(x => 'ollama://' + x + (h.host.includes('localhost') ? '' : '@' + h.host.replace(/^https?:\/\//, '')))),
+  const opts = [m.default, ...m.ollama.flatMap(h => h.models.map(x => 'ollama://' + x + (h.host === m.configured ? '' : '@' + h.host.replace(/^https?:\/\//, '')))),
     ...(m.torch ? m.local : [])];
   $('model-list').innerHTML = [...new Set(opts)].map(o => `<option value="${esc(o)}">`).join('');
 }
 $('m-refresh').onclick = loadModels;
+
+// ── settings: the Ollama address (no built-in one) ───
+function drawSettings(r) {
+  $('set-host').value = r.ollama_host || '';
+  $('set-model').value = r.model || '';
+  const where = esc(r.host_used), model = esc(r.model_used);
+  $('set-status').innerHTML = !r.reachable ? `<span class="err">${t('set_unreachable', { h: where })}</span>`
+    : !r.model_found ? `<span class="err">${t('set_no_model', { h: where, m: model })}</span>`
+    : t('set_ok', { h: where, n: r.models.length });
+}
+async function loadSettings() {
+  try { drawSettings(await api('/api/settings')); } catch (e) { $('set-status').innerHTML = errHtml(e); }
+}
+$('set-save').onclick = async () => {
+  $('set-status').textContent = t('starting');
+  try { drawSettings(await api('/api/settings', { ollama_host: $('set-host').value.trim(), model: $('set-model').value.trim() })); models = null; }
+  catch (e) { $('set-status').innerHTML = errHtml(e); }
+};
 
 async function runJob(promise) {
   const log = $('job-log');

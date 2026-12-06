@@ -5,7 +5,7 @@ Stdio (local):
   simargl-mcp
 
 HTTP/SSE (LAN — laptop, phone via Termux, any machine):
-  simargl-mcp --http --port 8765 --host 0.0.0.0
+  simargl-mcp --http --port 8765 --bind 0.0.0.0
   pip install -e ".[http]"   # adds uvicorn
 
 Connect from 1bcoder / Claude Code / Cursor over LAN:
@@ -572,7 +572,9 @@ def main():
     parser = argparse.ArgumentParser(prog="simargl-mcp")
     parser.add_argument("--http", action="store_true",
                         help="Use HTTP/SSE transport instead of stdio")
-    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--bind", dest="bind", default=None, metavar="ADDR",
+                        help="where the HTTP server listens: 127.0.0.1 = this computer only (default), "
+                             "0.0.0.0 = the network; else \"bind\" in ~/.simargl/config.json")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--backend", default="numpy", choices=["numpy", "postgres"])
     parser.add_argument("--db-url", default=None)
@@ -609,9 +611,21 @@ def main():
         except ImportError:
             print("HTTP transport requires uvicorn: pip install simargl[http]", file=sys.stderr)
             sys.exit(1)
-        print(f"simargl MCP server — http://{args.host}:{args.port}/sse", file=sys.stderr)
+        from .ui.netguard import Guard
+        guard = Guard("simargl", Path.home() / ".simargl")
+        host = guard.bind(args.bind)
+        mcp.settings.host, mcp.settings.port = host, args.port
+        mcp.settings.transport_security = guard.mcp_security(host)   # Host / Origin: DNS rebinding
+        print(f"[simargl] MCP server — http://{host}:{args.port}/sse", file=sys.stderr, flush=True)
+        if host in ("127.0.0.1", "localhost", "::1"):
+            print(f"  only this computer can call it; --bind 0.0.0.0 (or \"bind\" in {guard.path}) "
+                  f"opens it to the network", file=sys.stderr, flush=True)
+        else:
+            print(f"  WARNING: open to the network with no password — anyone there can call its tools; "
+                  f"a name it is called by beside its addresses goes into allowed_hosts in {guard.path}",
+                  file=sys.stderr, flush=True)
         print(f"Connect:  /mcp connect simargl http://<ip>:{args.port}/sse", file=sys.stderr)
-        mcp.run(transport="sse", host=args.host, port=args.port)
+        mcp.run(transport="sse")      # mcp >= 1.x: host / port are settings, not run() arguments
     else:
         mcp.run()
 

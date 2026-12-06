@@ -36,6 +36,8 @@
     <button class="tab" data-tab="blackhole" data-i18n="tab_blackhole">Blackholes</button>
     <button class="tab" data-tab="index" data-i18n="tab_index">Index</button>
     <button class="tab" data-tab="status" data-i18n="tab_status">Status</button>
+    <button class="tab" data-tab="export" data-i18n="tab_export">Export</button>
+    <button class="tab" data-tab="settings" data-i18n="tab_settings">Settings</button>
   </nav>
   <select id="store" data-i18n-title="store_title"></select>
   <select id="project" data-i18n-title="project_title"></select>
@@ -82,6 +84,7 @@
 
   <!-- TRIANGULATION -->
   <section id="tab-tri" class="panel">
+    <p class="dim" data-i18n-html="x_moved"></p>
     <textarea id="x-query" rows="4" data-i18n-ph="query_ph"></textarea>
     <div class="params">
       <label class="toolsel" style="grid-column: span 2"><span><span class="tdot simargl"></span> simargl</span><input id="x-sim" disabled></label>
@@ -189,6 +192,20 @@
     <p class="help" data-i18n-html="index_help"></p>
   </section>
 
+  <!-- EXPORT: drawn by /transfer.js (transfer.py) -->
+  <section id="tab-export" class="panel"><div id="transfer"></div></section>
+
+  <!-- SETTINGS: simargl's own (~/.simargl/config.json) -->
+  <section id="tab-settings" class="panel">
+    <h2 data-i18n="set_ollama_t">Ollama</h2>
+    <div class="params">
+      <label style="grid-column: span 2"><span data-i18n="set_ollama_url">Ollama URL</span><input id="set-host" data-i18n-ph="set_ollama_ph"></label>
+      <label style="grid-column: span 2"><span data-i18n="set_model">model of new indexes</span><input id="set-model" list="model-list" data-i18n-ph="set_model_ph"></label>
+    </div>
+    <div class="row"><button id="set-save" class="primary" data-i18n="save">Save</button><span id="set-status" class="dim"></span></div>
+    <p class="help" data-i18n-html="set_help"></p>
+  </section>
+
   <!-- STATUS -->
   <section id="tab-status" class="panel">
     <div class="row"><button id="st-go" class="primary" data-i18n="show">Show</button><span id="st-status" class="dim"></span></div>
@@ -198,5 +215,7 @@
 </main>
 <script>applyLang();</script>
 <script src="/ui/app.js"></script>
+<script src="/transfer.js" defer></script>
+<script src="/netguard.js" defer></script>  <!-- password + network warning (netguard.py) -->
 </body>
 </html>

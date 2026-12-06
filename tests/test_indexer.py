@@ -53,3 +53,18 @@ def test_index_units_missing_db(tmp_path):
     with pytest.raises(Exception):
         index_units(str(tmp_path / "nonexistent.db"),
                     project_id="test", store_dir=str(tmp_path))
+
+
+def test_index_units_warns_on_empty_units(mock_embedder, tiny_db, tmp_path, capsys):
+    """Units with no text are all embedded as one word: said on stderr, counted in the result."""
+    import sqlite3
+    from simargl.schema import tables
+    con = sqlite3.connect(tiny_db)
+    task_t = tables(con)[0]
+    con.execute(f"UPDATE {task_t} SET TITLE = '', DESCRIPTION = NULL")
+    con.commit()
+    con.close()
+    result = index_units(str(tiny_db), model_key="bge-small", project_id="t", store_dir=str(tmp_path),
+                         mode="tasks", backend_type="numpy")
+    assert result["empty_units"] == result["units_indexed"] == 2
+    assert "ALL of them" in capsys.readouterr().err

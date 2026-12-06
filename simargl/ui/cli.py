@@ -4,6 +4,7 @@ Usage:
   simargl index files <path> [--project P] [--model M]
   simargl index units [--project P] [--model M] [--mode auto|tasks|commits]
   simargl search "query" [--mode task|file|aggr] [--sort rank|freq] [--project P]
+  simargl triangulate "task text" [--top-n 10] [--format text|json|paths]   (forwards to magura triangulate)
   simargl status [--project P]
   simargl vacuum [--project P]
   simargl ui [--port 7861]
@@ -15,6 +16,7 @@ The dataset the indexes are built from (project.yaml, the ingest, export, plaint
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 
@@ -24,6 +26,13 @@ def _add_backend_args(p):
     p.add_argument("--db-url", default=None,
                    help="PostgreSQL URL: postgresql://user:pass@host/db")
     p.add_argument("--store-dir", default=".simargl")
+
+
+def _add_host_arg(p):
+    """The Ollama address for this run (as 1bcoder's --host); without it: simargl's Settings."""
+    p.add_argument("--host", default=None, metavar="ADDR",
+                   help="Ollama address for an ollama:// model, e.g. 192.168.1.10 or panteon.local:11434 "
+                        "(default: simargl ui -> Settings, else 127.0.0.1:11434)")
 
 
 def _remember_store(store_dir):
@@ -55,6 +64,7 @@ def main():
     idx_files.add_argument("path")
     idx_files.add_argument("--project", default="default")
     idx_files.add_argument("--model", default=None)
+    _add_host_arg(idx_files)
     idx_files.add_argument("--chunk-size", type=int, default=400)
     idx_files.add_argument("--full", action="store_true",
                            help="Re-embed all files, ignore mtime")
@@ -64,6 +74,7 @@ def main():
     idx_units.add_argument("db_path", nargs="?", default="units.db")
     idx_units.add_argument("--project", default="default")
     idx_units.add_argument("--model", default=None)
+    _add_host_arg(idx_units)
     idx_units.add_argument("--mode", default="auto", choices=["auto", "tasks", "commits"])
     idx_units.add_argument("--last", type=int, default=None, metavar="N",
                            help="Index only the N most recent tasks/commits (by commit date)")
@@ -74,11 +85,13 @@ def main():
                                          "a local one downloaded (default: the default model, "
                                          "ollama://granite-embedding:30m)")
     dl.add_argument("--model", default=None, help="Model key (default: ollama://granite-embedding:30m)")
+    _add_host_arg(dl)
 
     # search
     srch = sub.add_parser("search", help="Search the index from terminal")
     srch.add_argument("query", help="Query text, or '-' to read from stdin")
     srch.add_argument("--mode", default="task", choices=["task", "file", "aggr", "refine"])
+    _add_host_arg(srch)
     srch.add_argument("--sort", default="rank", choices=["rank", "freq"])
     srch.add_argument("--project", default="default")
     srch.add_argument("--top-n", type=int, default=10)
@@ -109,6 +122,7 @@ def main():
                        help="Comma-separated mode:project_id pairs  "
                             "(e.g. task:default,file:jina)")
     rrf_p.add_argument("--top-n", type=int, default=5)
+    _add_host_arg(rrf_p)
     rrf_p.add_argument("--top-k", type=int, default=10,
                        help="Candidates per source before merge (default: 10)")
     rrf_p.add_argument("--k", type=int, default=60,
@@ -118,6 +132,20 @@ def main():
     rrf_p.add_argument("--score-blend", type=float, default=1.0, metavar="α")
     rrf_p.add_argument("--format", default="text", choices=["text", "json", "paths"])
     _add_backend_args(rrf_p)
+
+    # triangulate
+    tri = sub.add_parser("triangulate", help="Forwards to `magura triangulate` (the fusion lives in magura): files "
+                                             "for a task from simargl + gamayun + svitovyd + glossary + boyan. "
+                                             "Inside a project folder no options are needed")
+    tri.add_argument("query", help="Task text (title + description), or '-' to read from stdin")
+    tri.add_argument("--root", default=".", help="Project folder the sources are looked for in (default: .)")
+    tri.add_argument("--store-dir", default=".simargl")
+    tri.add_argument("--project", default=None, help="simargl index (default: 'default', else the first with tasks)")
+    tri.add_argument("--gamayun", default=None, metavar="DIR", help="gamayun project folder (default: under <root>/.gamayun)")
+    tri.add_argument("--map", default=None, metavar="FILE", help="svitovyd map (default: <root>/.svitovyd/<name>/map.txt)")
+    tri.add_argument("--top-n", type=int, default=10)
+    _add_host_arg(tri)
+    tri.add_argument("--format", default="text", choices=["text", "json", "paths"])
 
     # blackhole
     bh = sub.add_parser("blackhole", help="Detect and mark blackhole files (semantic noise)")
@@ -132,6 +160,7 @@ def main():
     bh.add_argument("--top-k", type=int, default=20,
                     help="Top-k file results per query for coverage method (default: 20)")
     bh.add_argument("--project", default="default")
+    _add_host_arg(bh)
     bh.add_argument("--list", action="store_true", help="List marked blackhole paths")
     _add_backend_args(bh)
 
@@ -152,6 +181,7 @@ def main():
     ret.add_argument("--source", default=None, metavar="DIR",
                      help="Directory where indexed files live (for webindex projects)")
     ret.add_argument("--project", default="default")
+    _add_host_arg(ret)
     _add_backend_args(ret)
 
     # status
@@ -164,16 +194,13 @@ def main():
     vac.add_argument("--project", default="default")
     _add_backend_args(vac)
 
-    # ui (Flask; --gradio for the older one)
-    ui_p = sub.add_parser("ui", help="Start the web UI (Flask; --gradio for the older Gradio UI)")
-    ui_p.add_argument("--port", type=int, default=None, help="Port (default 8099; Gradio 7861)")
-    ui_p.add_argument("--host", default=None,
-                      help="Address to listen on (default 127.0.0.1; 0.0.0.0 to open it to other devices)")
+    # ui (Flask)
+    ui_p = sub.add_parser("ui", help="Start the web UI")
+    ui_p.add_argument("--port", type=int, default=None, help="Port (default 8099)")
+    ui_p.add_argument("--bind", dest="bind", default=None, metavar="ADDR",
+                      help="where to listen: 127.0.0.1 = this computer only (default), 0.0.0.0 = the network; else \"bind\" in ~/.simargl/config.json")
     ui_p.add_argument("--store-dir", default=".simargl")
     ui_p.add_argument("--root", default=None, help="Folder to look for .simargl stores under (default: current directory)")
-    ui_p.add_argument("--gradio", action="store_true", help="The older Gradio UI (needs: pip install simargl[gradio])")
-    ui_p.add_argument("--lang",  default=None, help="Gradio UI language (en/uk; default from config)")
-    ui_p.add_argument("--theme", default=None, help="Gradio UI theme (Monochrome/Soft/Glass/Ocean/Default)")
 
     # about
     sub.add_parser("about", help="Show version and authorship")
@@ -181,16 +208,20 @@ def main():
     # serve (MCP)
     srv = sub.add_parser("serve", help="Start MCP server")
     srv.add_argument("--http", action="store_true")
-    srv.add_argument("--host", default="0.0.0.0")
+    srv.add_argument("--bind", dest="bind", default=None, metavar="ADDR",
+                     help="where --http listens: 127.0.0.1 (default), 0.0.0.0 = the network; else \"bind\" in ~/.simargl/config.json")
     srv.add_argument("--port", type=int, default=8765)
     _add_backend_args(srv)
 
     args = parser.parse_args()
+    if args.cmd not in ("ui", "serve") and getattr(args, "host", None):   # ui / serve: --host = where they listen
+        from ..embedder import set_host
+        set_host(args.host)
 
     if args.cmd == "download":
-        from ..config import MODELS, DEFAULT_MODEL
-        from ..embedder import get_embedder, ollama_pull
-        key = args.model or DEFAULT_MODEL
+        from ..config import MODELS
+        from ..embedder import default_model, get_embedder, ollama_pull
+        key = args.model or default_model()
         if key.startswith("ollama://"):
             ollama_pull(key, log=print)
             print("Done.")
@@ -208,36 +239,45 @@ def main():
 
     elif args.cmd == "index" and args.idx_cmd == "files":
         from ..indexer import index_files
-        from ..config import DEFAULT_MODEL
-        result = index_files(
-            args.path,
-            model_key=args.model or DEFAULT_MODEL,
-            project_id=args.project,
-            store_dir=args.store_dir,
-            chunk_size=args.chunk_size,
-            full=args.full,
-            backend_type=args.backend,
-            db_url=args.db_url,
-        )
+        from ..embedder import default_model
+        try:
+            result = index_files(
+                args.path,
+                model_key=args.model or default_model(),
+                project_id=args.project,
+                store_dir=args.store_dir,
+                chunk_size=args.chunk_size,
+                full=args.full,
+                backend_type=args.backend,
+                db_url=args.db_url,
+            )
+        except RuntimeError as e:          # no Ollama / no model there: one line, what to set
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
         print(f"Done. New: {result['files_new']}  Modified: {result['files_modified']}  "
               f"Deleted: {result['files_deleted']}  Chunks: {result['chunks_added']}")
         _remember_store(args.store_dir)
 
     elif args.cmd == "index" and args.idx_cmd == "units":
         from ..indexer import index_units
-        from ..config import DEFAULT_MODEL
-        result = index_units(
-            args.db_path,
-            model_key=args.model or DEFAULT_MODEL,
-            project_id=args.project,
-            store_dir=args.store_dir,
-            mode=args.mode,
-            last=args.last,
-            backend_type=args.backend,
-            db_url=args.db_url,
-        )
+        from ..embedder import default_model
+        try:
+            result = index_units(
+                args.db_path,
+                model_key=args.model or default_model(),
+                project_id=args.project,
+                store_dir=args.store_dir,
+                mode=args.mode,
+                last=args.last,
+                backend_type=args.backend,
+                db_url=args.db_url,
+            )
+        except RuntimeError as e:          # no Ollama / no model there: one line, what to set
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
         last_str = f"  Last: {result['last']}" if result['last'] else ""
-        print(f"Done. Units: {result['units_indexed']}  Mode: {result['mode_used']}{last_str}")
+        empty_str = f"  Empty: {result['empty_units']}" if result.get("empty_units") else ""
+        print(f"Done. Units: {result['units_indexed']}  Mode: {result['mode_used']}{last_str}{empty_str}")
         _remember_store(args.store_dir)
 
     elif args.cmd == "search":
@@ -349,6 +389,21 @@ def main():
                 print("\nModules:")
                 for m in result["modules"]:
                     print(f"  {m['module']}")
+
+    elif args.cmd == "triangulate":
+        # the fusion lives in magura: this command only forwards (simargl/triangulate.py)
+        try:
+            from magura.cli import main as magura_main
+        except ImportError:
+            from ..triangulate import MOVED
+            print(f"Error: {MOVED}", file=sys.stderr)
+            sys.exit(1)
+        fwd = ["triangulate", args.query, "--root", args.root, "--store-dir", args.store_dir,
+               "--top-n", str(args.top_n), "--format", args.format]
+        for flag, val in (("--project", args.project), ("--gamayun", args.gamayun), ("--map", args.map)):
+            if val:
+                fwd += [flag, val]
+        magura_main(fwd)
 
     elif args.cmd == "blackhole":
         from ..backends import make_backend
@@ -464,28 +519,15 @@ def main():
             sys.exit(1)
 
     elif args.cmd == "ui":
-        if args.gradio:
-            try:
-                import gradio  # noqa: F401
-            except ImportError:
-                print("error: the Gradio UI needs gradio — pip install simargl[gradio]", file=sys.stderr)
-                sys.exit(1)
-            from .gradio_app import main as ui_main, _load_config
-            cfg   = _load_config()
-            lang  = args.lang  or cfg.get("lang",  "en")
-            theme = args.theme or cfg.get("theme", "Monochrome")
-            ui_main(port=args.port or 7861, host=args.host or "0.0.0.0", store_dir=args.store_dir,
-                    lang=lang, theme=theme)
-        else:
-            from .server import serve
-            serve(host=args.host or "127.0.0.1", port=args.port or 8099,
-                  store_dir=args.store_dir, start=args.root)
+        from .server import serve
+        serve(host=args.bind, port=args.port or 8099,
+              store_dir=args.store_dir, start=args.root)
 
     elif args.cmd == "serve":
         import sys as _sys
         _sys.argv = ["simargl-mcp"]
         if args.http:
-            _sys.argv += ["--http", "--host", args.host, "--port", str(args.port)]
+            _sys.argv += ["--http", "--port", str(args.port)] + (["--bind", args.bind] if args.bind else [])
         if args.backend != "numpy":
             _sys.argv += ["--backend", args.backend]
         if args.db_url:

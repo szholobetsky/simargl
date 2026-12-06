@@ -1,6 +1,6 @@
 """simargl web UI — Flask API + static pages (simargl/ui/webui, no build step).
 
-Start:  simargl ui [--port 8099] [--store-dir .simargl] [--root FOLDER] [--host 127.0.0.1]
+Start:  simargl ui [--port 8099] [--store-dir .simargl] [--root FOLDER] [--bind 127.0.0.1]
 
 A store is a .simargl folder with one sub-folder per index ("project": meta.json + vectors). The
 dataset the indexes are built from — project.yaml, the ingest — is mokosh's (`mokosh ui`). Stores
@@ -21,6 +21,8 @@ opened, and every request names its store (and index).
   GET  /api/tri/sources                                gamayun projects and svitovyd maps on this machine
   POST /api/triangulate    {store, project, gamayun, map, query, k}  the three tools on one task, fused
   GET  /api/download?store=&project=                   the index as a zip
+  GET  /api/transfer, POST /api/transfer/import        the Export tab (transfer.py): indexes to download,
+                                                       a zip of one into a store
 """
 from __future__ import annotations
 
@@ -35,9 +37,12 @@ import uuid
 import zipfile
 from collections import defaultdict
 from pathlib import Path
+from urllib.parse import quote
 
 from flask import Flask, jsonify, request, send_file, send_from_directory
 
+from . import transfer
+from .netguard import Guard
 from ..config import DEFAULT_MODEL, LEGACY_MODEL, MODELS, OLLAMA_BATCH, STORE_DIR
 
 UI_DIR = Path(__file__).parent / "webui"
@@ -51,6 +56,16 @@ _jobs = {}
 
 # ── stores ───────────────────────────────────────────────────────────────────
 
+def _reachable(host: str) -> bool:
+    """Ollama answers at host (its /api/tags), within 3 s."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"{host.rstrip('/')}/api/tags", timeout=3):
+            return True
+    except Exception:
+        return False
+
+
 def _registry() -> list:
     try:
         return [p for p in json.loads(REGISTRY.read_text(encoding="utf-8")) if isinstance(p, str)]
@@ -60,7 +75,8 @@ def _registry() -> list:
 
 def _remember(store: str):
     p = os.path.abspath(store)
-    rest = [x for x in _registry() if os.path.abspath(x) != p]
+    same = lambda x: os.path.normcase(os.path.abspath(x)) == os.path.normcase(p)   # c:\ = C:\ on Windows
+    rest = [x for x in _registry() if not same(x)]
     HOME.mkdir(parents=True, exist_ok=True)
     REGISTRY.write_text(json.dumps([p] + rest[:49], indent=1), encoding="utf-8")
 
@@ -184,17 +200,9 @@ def _cli_job(args, cwd):
 
 
 # ── triangulation: simargl (meaning), gamayun (statistics), svitovyd (structure) ──
-# Each tool ranks files for the same task on its own; the answers are merged by reciprocal rank
-# fusion with equal weights (simrgl exp10: the three find different files, equal weights carried over
-# from dev to test better than tuned ones). Paths are compared as '/' paths relative to the repository.
+# The fusion lives in magura; simargl/triangulate.py is the adapter this page calls.
 
-TRI_K = 60
-HUB_SHARE = 0.01        # a file changed by >= 1 % of past tasks is a companion of many changes (exp11)
-_onto_cache = {}
-
-
-def _norm(p):
-    return str(p).replace("\\", "/").strip()
+from ..triangulate import triangulate as _triangulate
 
 
 def _gamayun_projects():
@@ -226,39 +234,11 @@ def _svitovyd_maps():
     return out
 
 
-def _gamayun_files(project_dir, text, k):
-    from gamayun.onto import Onto
-    from gamayun import pipeline
-    path = Path(project_dir) / "triples.txt"
-    key, mtime = str(path.resolve()), path.stat().st_mtime
-    hit = _onto_cache.get(key)
-    if not hit or hit[0] != mtime:
-        hit = (mtime, Onto(path))
-        _onto_cache[key] = hit
-    params = pipeline.DEFAULT_PARAMS
-    pj = Path(project_dir) / "params.json"
-    if pj.is_file():
-        p = json.loads(pj.read_text(encoding="utf-8"))
-        params = {"module": p["module"], "file": p["file"]}
-    res = hit[1].query(text).search(params, k)
-    return [{"file": _norm(f["target"]), "score": f.get("score"),
-             "why": ", ".join(e["term"] for e in f.get("evidence", [])[:4])} for f in res["files"]]
-
-
-def _fuse(lists, k=TRI_K):
-    score, ranks = defaultdict(float), defaultdict(dict)
-    for tool, files in lists.items():
-        for r, f in enumerate(files, 1):
-            score[f] += 1.0 / (k + r)
-            ranks[f][tool] = r
-    order = sorted(score, key=lambda f: -score[f])
-    return [{"file": f, "score": round(score[f], 5), "ranks": ranks[f], "tools": len(ranks[f])} for f in order]
-
-
 # ── app ──────────────────────────────────────────────────────────────────────
 
 def create_app():
     app = Flask(__name__, static_folder=None)
+    Guard("simargl", lambda: HOME).install(app)     # password + network warning
 
     @app.errorhandler(ValueError)
     @app.errorhandler(FileNotFoundError)
@@ -297,20 +277,43 @@ def create_app():
 
     @app.post("/api/models")
     def models():
-        from ..embedder import ollama_models, parse_ollama_key, torch_available
+        from ..embedder import (default_model, normalize_host, ollama_models, resolve_host, split_ollama_key,
+                                torch_available)
         b = request.get_json(silent=True) or {}
-        hosts = {"http://localhost:11434"}
+        configured = resolve_host()                   # Settings, else this machine (127.0.0.1)
+        hosts = {configured}
         for s in _registry() + _discover(_start):
             if _is_store(s):
                 for ix in _indexes(s):
                     if str(ix["model_key"]).startswith("ollama://"):
-                        hosts.add(parse_ollama_key(ix["model_key"])[1])
-        extra = (b.get("host") or "").strip()
+                        h = split_ollama_key(ix["model_key"])[1]
+                        if h:
+                            hosts.add(h)
+        extra = normalize_host(b.get("host") or "")
         if extra:
-            hosts.add(extra if "://" in extra else "http://" + extra)
+            hosts.add(extra)
         ollama = [{"host": h, "models": ollama_models(h)} for h in sorted(hosts)]
-        return jsonify({"default": DEFAULT_MODEL, "legacy": LEGACY_MODEL, "local": list(MODELS),
-                        "torch": torch_available(), "ollama": ollama, "ollama_batch": OLLAMA_BATCH})
+        return jsonify({"default": default_model(), "legacy": LEGACY_MODEL, "local": list(MODELS),
+                        "torch": torch_available(), "ollama": ollama, "ollama_batch": OLLAMA_BATCH,
+                        "configured": configured})
+
+    @app.route("/api/settings", methods=["GET", "POST"])
+    def settings():
+        """simargl's own settings (~/.simargl/config.json): the Ollama address ("ollama_host"; empty =
+        this machine) and the model of new indexes ("model"; empty = the built-in default)."""
+        from ..embedder import (DEFAULT_HOST, default_model, ollama_models, resolve_host, save_settings,
+                                settings_host, settings_model)
+        if request.method == "POST":
+            b = request.get_json(silent=True) or {}
+            save_settings(ollama_host=str(b.get("ollama_host") or ""), model=str(b.get("model") or ""))
+        h = resolve_host()
+        found = ollama_models(h)
+        m = default_model()
+        name = m[len("ollama://"):].rsplit("@", 1)[0] if m.startswith("ollama://") else ""
+        return jsonify({"ollama_host": settings_host(), "host_used": h, "default_host": DEFAULT_HOST,
+                        "model": settings_model(), "model_used": m, "default_model": DEFAULT_MODEL,
+                        "models": found, "reachable": bool(found) or _reachable(h),
+                        "model_found": (not name) or any(x == name or x == name + ":latest" for x in found)})
 
     @app.post("/api/search")
     def search():
@@ -422,13 +425,19 @@ def create_app():
                 if meta.is_file():
                     db = json.loads(meta.read_text(encoding="utf-8")).get("db_path", "")
             if not db:
-                # the database mokosh gathered: <project>/.mokosh/project.yaml, or an older .simargl/project.yaml
+                # the database mokosh gathered: <project>/.mokosh/<name>/project.yaml (the only one of the
+                # folder), or an older .simargl/project.yaml
                 import yaml
-                for y in (Path(cwd) / ".mokosh" / "project.yaml", Path(store) / "project.yaml"):
-                    if y.is_file():
-                        cfg = yaml.safe_load(y.read_text(encoding="utf-8")) or {}
-                        db = os.path.join(cwd, (cfg.get("project") or {}).get("db", "units.db"))
-                        break
+                from mokosh import layout
+                found = layout.stores_in(cwd)
+                if len(found) > 1:
+                    raise ValueError(f"{len(found)} mokosh datasets in {cwd} "
+                                     f"({', '.join(os.path.basename(s) for s in found)}) — give the database")
+                for st in found or ([store] if os.path.isfile(os.path.join(store, "project.yaml")) else []):
+                    cfg = yaml.safe_load(Path(st, "project.yaml").read_text(encoding="utf-8")) or {}
+                    rel = (cfg.get("project") or {}).get("db", layout.DB_FILE)
+                    db = layout.abs_path(st, rel) if layout.is_store(st) else os.path.join(cwd, rel)
+                    break
             if not db:
                 raise ValueError("give the task database (units.db) — mokosh gathers it: mokosh ui")
             args = ["index", "units", db, "--project", pid, "--store-dir", store]
@@ -468,111 +477,20 @@ def create_app():
 
     @app.post("/api/triangulate")
     def triangulate():
-        import time
-        from ..searcher import search as do_search
         b = request.get_json(silent=True) or {}
-        q = (b.get("query") or "").strip()
-        if not q:
-            raise ValueError("type a task: a title and a description")
-        k = _num(b, "k", 50, lo=5, hi=200)
-        tools, errors, times = {}, {}, {}
+        store = project = None
+        errors = {}
         if b.get("store") and b.get("project"):
             try:
-                t0 = time.time()
                 store = _store_arg(b)
-                pid = _project_arg(store, b)
-                res = do_search(q, mode=b.get("mode") or "task", sort=b.get("sort") or "freq",
-                                top_n=k, top_k=_num(b, "top_k", 10, lo=1, hi=200), project_id=pid, store_dir=store)
-                tools["simargl"] = [{"file": _norm(f["path"]), "score": round(float(f["score"]), 4), "why": f.get("module", "")}
-                                    for f in res["files"] if f["path"] and f["path"] != "unknown"]   # the no-path placeholder
-                times["simargl"] = round(time.time() - t0, 2)
-            except Exception as e:
+                project = _project_arg(store, b)
+            except Exception as e:                      # the other tools still answer
                 errors["simargl"] = str(e)
-        gdir = (b.get("gamayun") or "").strip()
-        if gdir:
-            try:
-                t0 = time.time()
-                if not (Path(gdir) / "triples.txt").is_file():
-                    raise FileNotFoundError(f"no gamayun ontology in {gdir}")
-                tools["gamayun"] = _gamayun_files(gdir, q, k)
-                times["gamayun"] = round(time.time() - t0, 2)
-            except Exception as e:
-                errors["gamayun"] = str(e)
-        mp = (b.get("map") or "").strip()
-        idents = []
-        if mp:
-            try:
-                t0 = time.time()
-                from svitovyd import graph as G
-                from svitovyd.server import _is_map
-                if not _is_map(mp):
-                    raise ValueError(f"not a svitovyd map: {mp}")
-                r = G.files_for_text(G.load(mp), q, k)           # the map only
-                tools["svitovyd"] = [{"file": x["file"], "score": x["score"], "why": ", ".join(x["names"])} for x in r["files"]]
-                idents = r["words"]
-                times["svitovyd"] = round(time.time() - t0, 2)
-            except Exception as e:
-                errors["svitovyd"] = str(e)
-        if not tools and not errors:
-            raise ValueError("choose at least one source: a simargl index, a gamayun project or a svitovyd map")
-        # history remembers paths as they were; with a map, a path that no longer exists is read as
-        # the one file of today's code with the same name, if there is exactly one (a moved file)
-        moved = {}
-        if mp and "svitovyd" not in errors:
-            from svitovyd import graph as G
-            files_now = G.load(mp).files
-            now = set(files_now)
-            by_name = defaultdict(list)
-            for f in files_now:
-                by_name[f.rsplit("/", 1)[-1]].append(f)
-            for t, lst in tools.items():
-                for x in lst:
-                    f = x["file"]
-                    if f not in now:
-                        cand = by_name.get(f.rsplit("/", 1)[-1], [])
-                        if len(cand) == 1:
-                            moved[f] = cand[0]
-                            x["now"] = cand[0]
-        lists = {}
-        for t, v in tools.items():
-            seen, lst = set(), []
-            for x in v:
-                f = moved.get(x["file"], x["file"])
-                if f not in seen:
-                    seen.add(f)
-                    lst.append(f)
-            lists[t] = lst
-        fused = _fuse(lists)
-        was = defaultdict(set)
-        for old_path, new_path in moved.items():
-            was[new_path].add(old_path)
-        for x in fused:
-            if was.get(x["file"]):
-                x["was"] = sorted(was[x["file"]])
-        # companions: files that change with a large share of all tasks (core.properties, build.gradle, the
-        # component registries). Often right, rarely the core of the change — marked, never dropped (exp11)
-        if gdir and "gamayun" not in errors:
-            O = _onto_cache[str((Path(gdir) / "triples.txt").resolve())][1]
-            if O.N:
-                for x in fused:
-                    n = max([O.count["file"].get(p, 0) for p in [x["file"]] + x.get("was", [])])
-                    if n / O.N >= HUB_SHARE:
-                        x["share"] = round(n / O.N, 3)
-        # a path the history remembers but today's code no longer has (and no moved twin was found)
-        if mp and "svitovyd" not in errors:
-            for x in fused:
-                if x["file"] not in now:
-                    x["gone"] = True
-        top = min(10, k)
-        sets = {t: set(v[:top]) for t, v in lists.items()}
-        names = list(sets)
-        overlap = {}
-        for i, a in enumerate(names):
-            for b2 in names[i + 1:]:
-                u = sets[a] | sets[b2]
-                overlap[f"{a}|{b2}"] = round(len(sets[a] & sets[b2]) / len(u), 3) if u else 0.0
-        return jsonify({"tools": tools, "errors": errors, "times": times, "identifiers": idents,
-                        "fused": fused[:k], "top": top, "overlap": overlap, "moved": len(moved)})
+                store = project = None
+        return jsonify(_triangulate(b.get("query"), store=store, project=project, errors=errors,
+                                    gamayun=b.get("gamayun"), map_path=b.get("map"),
+                                    k=_num(b, "k", 50, lo=5, hi=200), mode=b.get("mode") or "task",
+                                    sort=b.get("sort") or "freq", top_k=_num(b, "top_k", 10, lo=1, hi=200)))
 
     @app.get("/api/jobs/<jid>")
     def job(jid):
@@ -600,14 +518,72 @@ def create_app():
         buf.seek(0)
         return send_file(buf, as_attachment=True, download_name=f"{pid}.zip", mimetype="application/zip")
 
+    # ── Export tab ──────────────────────────────────────────────────────────
+    def _known_stores():
+        seen, out = set(), []
+        for p in _registry() + _discover(_start):
+            a = os.path.abspath(p)
+            if a not in seen and _is_store(a):
+                seen.add(a)
+                out.append(a)
+        return out
+
+    def _import_targets():
+        """Stores an import may write into: those under the start folder or already registered,
+        and a new .simargl in the start folder."""
+        out = [s for s in _known_stores() if s in {os.path.abspath(r) for r in _registry()}
+               or _under_start(s)]
+        new = os.path.join(_start, STORE_DIR) if _start else None
+        if new and os.path.abspath(new) not in out:
+            out.append(os.path.abspath(new))
+        return out
+
+    def _under_start(p):
+        try:
+            transfer.inside(_start, p)
+            return True
+        except (transfer.TransferError, TypeError):
+            return False
+
+    def _transfer_list():
+        items = []
+        for st in _known_stores():
+            d = _describe(st)
+            for ix in d["indexes"]:
+                what = "+".join(w for w, ok in (("tasks", ix["units"]), ("files", ix["files"])) if ok)
+                items.append({"label": f"{d['name']} / {ix['project']}",
+                              "detail": f"{ix['model_key']} · {what or '—'} · {ix['indexed_at'][:16]} · {st}",
+                              "url": f"/api/download?store={quote(st)}&project={quote(ix['project'])}"})
+        targets = [{"value": t, "label": t + ("" if os.path.isdir(t) else "  (new)")} for t in _import_targets()]
+        return {"items": items, "targets": targets}
+
+    def _transfer_import(data, filename, target, name):
+        top = transfer.top_folder(data)
+        if not top:
+            raise ValueError("the zip should hold one index folder (as Export makes it)")
+        name = transfer.safe_name(name or top, "index name")
+        targets = _import_targets()
+        store = os.path.abspath(target) if target else (targets[0] if targets else "")
+        if store not in targets:
+            raise ValueError(f"not a store this page may write into: {target}")
+        dest = transfer.unpack(data, os.path.join(store, name), strip_top=top, require=("meta.json",))
+        _remember(store)
+        return {"path": str(dest), "store": store, "project": name}
+
+    transfer.install(app, "simargl", _transfer_list, _transfer_import)
     return app
 
 
-def serve(host="127.0.0.1", port=8099, store_dir=STORE_DIR, start=None):
+def serve(host=None, port=8099, store_dir=STORE_DIR, start=None):
+    """host: --bind; None = "bind" in ~/.simargl/config.json, else 127.0.0.1."""
     global _start
+    host = Guard("simargl", lambda: HOME).bind(host)
     _start = os.path.abspath(start or os.getcwd())
     if store_dir and _is_store(store_dir):
         _remember(store_dir)
     from waitress import serve as waitress_serve
     print(f"simargl UI: http://{'127.0.0.1' if host in ('0.0.0.0', '') else host}:{port}/")
-    waitress_serve(create_app(), host=host, port=port, threads=8)
+    app = create_app()
+    app.config["NETGUARD_BIND"] = host
+    Guard("simargl", lambda: HOME).startup_note(host, port)
+    waitress_serve(app, host=host, port=port, threads=8)

@@ -9,6 +9,7 @@ Incremental indexing:
 from __future__ import annotations
 
 import datetime
+import sys
 import time
 import sqlite3
 from pathlib import Path
@@ -234,6 +235,7 @@ def index_units(
         "GROUP BY SHA ORDER BY MAX(CMT_DATE) DESC LIMIT ?"
     )
 
+    empty = 0                                   # units with no text: a task without title and description
     if mode == "tasks":
         if last:
             tasks = conn.execute(
@@ -249,6 +251,8 @@ def index_units(
         for task in tqdm(tasks, desc="Reading tasks", unit="task"):
             name = task["NAME"]
             text = combine_fields(dict(task), ["TITLE", "DESCRIPTION"])
+            if not (preprocess_text(task["TITLE"]) or preprocess_text(task["DESCRIPTION"])):
+                empty += 1
             unit_ids.append(name)
             unit_types.append("task")
             previews.append(text[:120])
@@ -290,6 +294,8 @@ def index_units(
                 continue
             seen_sha.add(sha)
             text = preprocess_text(r["MESSAGE"])
+            if not text:
+                empty += 1
             unit_ids.append(sha)
             unit_types.append("commit")
             previews.append(text[:120])
@@ -310,6 +316,9 @@ def index_units(
             unit_file_rows.append((r["SHA"], fp, module_from_path(fp), r["SHA"], db_path))
 
     conn.close()
+
+    if texts and empty:
+        warn_empty(empty, len(texts), mode)
 
     if texts:
         vecs = embedder.encode(texts)
@@ -332,4 +341,20 @@ def index_units(
         pass
     backend.save_meta(meta)
 
-    return {"units_indexed": len(texts), "mode_used": mode, "last": last}
+    return {"units_indexed": len(texts), "mode_used": mode, "last": last, "empty_units": empty}
+
+
+EMPTY_SHARE = 0.2   # above this share of empty units the index is likely useless
+
+
+def warn_empty(empty: int, total: int, mode: str) -> None:
+    """Say on stderr how many units have no text: they are all embedded as the same word, every
+    query gives them the same score — an index of only such units finds nothing (it happened:
+    sqlfluff, 4346 of 4346, built before the tasks' texts were in the database)."""
+    what = "tasks without title and description" if mode == "tasks" else "commits without a message"
+    msg = f"[simargl] WARNING {empty} of {total} units have no text ({what})"
+    if empty == total:
+        msg += " - ALL of them: this index will find nothing; check the database (mokosh status / mokosh ingest)"
+    elif empty / total > EMPTY_SHARE:
+        msg += f" - {100 * empty // total}%: the search will be poor; check the database (mokosh status)"
+    print(msg, file=sys.stderr, flush=True)

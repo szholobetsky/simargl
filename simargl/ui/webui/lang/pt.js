@@ -2,7 +2,7 @@ I18N.pt = {
   // header, scope
   tagline: 'encontrar o código de uma tarefa no histórico de tarefas',
   tab_search: 'Busca', tab_rrf: 'RRF', tab_retrieve: 'Contexto', tab_blackhole: 'Buracos negros', tab_index: 'Índice',
-  tab_status: 'Estado', 
+  tab_status: 'Estado', tab_export: 'Exportar', 
   store_title: 'Armazém: uma pasta .simargl de um projeto', project_title: 'Índice do armazém (e o modelo com que foi construído)',
   theme_title: 'Tema — os mesmos temas do vyrii, alkonost, gamayun e svitovyd', lang_title: 'Idioma',
   refresh_title: 'Procurar armazéns novamente', theme_auto: 'Simargl (auto)',
@@ -60,7 +60,7 @@ I18N.pt = {
   torch_no: 'o torch não está instalado: modelos locais precisam de <code>pip install simargl[torch]</code>; modelos do Ollama não precisam de nada aqui.',
   ollama_batch: '{n} textos por requisição', ollama_none: 'sem modelos, ou inacessível',
   units_t: 'Indexar o histórico de tarefas', index_name: 'nome do índice', db_path: 'base de tarefas (opcional)',
-  db_ph: 'padrão: a base do .mokosh/project.yaml', model: 'modelo', model_ph: 'padrão: ollama://granite-embedding:30m',
+  db_ph: 'padrão: a base do .mokosh/<name>/project.yaml', model: 'modelo', model_ph: 'padrão: ollama://granite-embedding:30m',
   units_mode: 'unidades', index_btn: 'Indexar',
   files_t: 'Indexar o código', source_folder: 'pasta de origem', chunk_size: 'tamanho do trecho', full_rebuild: 'reconstruir tudo',
 
@@ -87,7 +87,20 @@ I18N.pt = {
   x_companion: 'companheiro · {p} das tarefas passadas', x_companion_title: 'Muda com uma grande parte de todas as tarefas (um registro, um arquivo de mensagens, o build). Muitas vezes faz parte da mudança, raramente é o seu núcleo — fica no lugar, apenas marcado.',
   x_gone: 'não está no código atual', x_gone_title: 'O histórico de tarefas lembra este caminho, mas o código atual (o mapa do svitovyd) não tem esse arquivo nem um com o mesmo nome.',
   x_each: 'cada ferramenta separadamente',
+  x_moved: 'A fusão é a da <b>Magura</b> quando está instalada (uma quarta fonte — o glossário — e os isolados de cada ferramenta). A sua própria página — triangulação, um campo através das camadas — é <code>magura ui</code> (porta 8092).',
   x_guide_t: 'Como a triangulação funciona',
   x_guide_1: 'Três ferramentas respondem à mesma tarefa por conta própria: <b>simargl</b> pelo significado (tarefas passadas parecidas e os arquivos que alteraram), <b>gamayun</b> pela estatística (palavras que levam significativamente a arquivos, mudanças conjuntas), <b>svitovyd</b> pela estrutura (as palavras da tarefa tornam-se os identificadores que nomeiam, e os identificadores levam aos arquivos que os definem). As respostas são fundidas por <b>reciprocal rank fusion</b> com pesos iguais — cada ferramenta soma 1 / (60 + posição) a um arquivo. No experimento (simrgl exp10, SonarQube, 200 tarefas reservadas) as ferramentas compartilhavam nos seus top 10 cerca de um arquivo em quinze, e a fusão superou a melhor delas em todas as medidas (hit@10 0.62 → 0.755); pesos ajustados não foram melhores.',
   x_guide_2: 'Os números coloridos são a posição do arquivo em cada ferramenta. Um arquivo que as três nomeiam é a aposta mais segura; um que só o histórico traz costuma ser um companheiro (um teste, um arquivo de mensagens); um que só o código traz é terreno novo que nenhuma tarefa passada tocou. O histórico de tarefas lembra os caminhos como eram: com um mapa do svitovyd escolhido, um caminho que não existe mais é lido como o único arquivo do código atual com o mesmo nome, então os votos para um arquivo movido se somam.',
+  // settings
+  tab_settings: "Configurações",
+  set_ollama_t: "Ollama",
+  set_ollama_url: "URL do Ollama",
+  set_ollama_ph: "vazio = esta máquina, 127.0.0.1:11434",
+  save: "Salvar",
+  set_ok: "o Ollama responde em {h} ({n} modelos)",
+  set_unreachable: "nenhum Ollama responde em {h} — defina o endereço aqui ou use --host",
+  set_help: "Onde está o Ollama do próprio simargl, para indexar e buscar com um modelo <code>ollama://</code>, e com qual modelo um novo índice é construído. Vazio = Ollama nesta máquina (<code>127.0.0.1:11434</code>) e o modelo padrão. Guardado em <code>~/.simargl/config.json</code> (<code>ollama_host</code>, <code>model</code>), só do simargl — boyan e magura não o leem. Na linha de comando <code>--host</code> e <code>--model</code> prevalecem; um host escrito na chave do modelo (<code>ollama://name@host</code>) vale quando nenhum endereço é definido. Uma busca sempre usa o modelo do seu índice. Sem porta: 11434.",
+  set_model: "modelo dos novos índices",
+  set_model_ph: "vazio = o padrão embutido",
+  set_no_model: "o Ollama em {h} não tem o modelo {m} — baixe-o na aba Índice ou escolha outro aqui / --model",
 };

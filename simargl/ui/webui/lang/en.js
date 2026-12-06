@@ -2,7 +2,7 @@ I18N.en = {
   // header, scope
   tagline: 'task-to-code search over the task history',
   tab_search: 'Search', tab_rrf: 'RRF', tab_retrieve: 'Retrieve', tab_blackhole: 'Blackholes', tab_index: 'Index',
-  tab_status: 'Status', 
+  tab_status: 'Status', tab_export: 'Export', 
   store_title: 'Store: a .simargl folder of a project', project_title: 'Index inside the store (and the model it was built with)',
   theme_title: 'Theme — the same themes as vyrii, alkonost, gamayun and svitovyd', lang_title: 'Language',
   refresh_title: 'Look for stores again', theme_auto: 'Simargl (auto)',
@@ -60,7 +60,7 @@ I18N.en = {
   torch_no: 'torch is not installed: local models need <code>pip install simargl[torch]</code>; Ollama models need nothing here.',
   ollama_batch: '{n} texts per request', ollama_none: 'no models, or not reachable',
   units_t: 'Index the task history', index_name: 'index name', db_path: 'task database (optional)',
-  db_ph: 'default: the database of .mokosh/project.yaml', model: 'model', model_ph: 'default: ollama://granite-embedding:30m',
+  db_ph: 'default: the database of .mokosh/<name>/project.yaml', model: 'model', model_ph: 'default: ollama://granite-embedding:30m',
   units_mode: 'units', index_btn: 'Index',
   files_t: 'Index the code', source_folder: 'source folder', chunk_size: 'chunk size', full_rebuild: 'rebuild all',
 
@@ -78,7 +78,20 @@ I18N.en = {
   x_was: 'in the task history as {p}', x_each: 'each tool on its own',
   x_companion: 'companion · {p} of past tasks', x_companion_title: 'Changes with a large share of all tasks (a registry, a messages file, the build). Often part of the change, rarely its core — kept in place, only marked.',
   x_gone: 'not in today’s code', x_gone_title: 'The task history remembers this path, but today’s code (the svitovyd map) has no such file and no file of the same name.',
+  x_moved: "The fusion is <b>Magura</b>'s when it is installed (a fourth source — the glossary — and each tool's singles outside the fused top). Its own page — triangulation, a field traced through the layers — is <code>magura ui</code> (port 8092).",
   x_guide_t: 'How triangulation works',
   x_guide_1: 'Three tools answer the same task on their own: <b>simargl</b> by meaning (past tasks like this one and the files they changed), <b>gamayun</b> by statistics (words that significantly lead to files, co-change), <b>svitovyd</b> by structure (the task’s words become the identifiers they name, the identifiers lead to the files that define them). The answers are merged by <b>reciprocal rank fusion</b> with equal weights — each tool adds 1 / (60 + rank) to a file. In the experiment (simrgl exp10, SonarQube, 200 held-out tasks) the tools shared about one file in fifteen of their top 10s, and the fusion beat the best of them on every measure (hit@10 0.62 → 0.755); tuned weights did no better.',
   x_guide_2: 'The coloured numbers are each tool\'s rank for the file. A file all three name is the safest bet; a file only history names is often a companion (a test, a message file); a file only the code names is new ground no past task touched. The task history remembers paths as they were: with a svitovyd map chosen, a path that no longer exists is read as the one file of today\'s code with the same name, so the votes for a moved file add up.',
+  // settings
+  tab_settings: "Settings",
+  set_ollama_t: "Ollama",
+  set_ollama_url: "Ollama URL",
+  set_ollama_ph: "empty = this machine, 127.0.0.1:11434",
+  save: "Save",
+  set_ok: "Ollama answers at {h} ({n} models)",
+  set_unreachable: "no Ollama answers at {h} — set its address here, or run with --host",
+  set_help: "Where simargl's own Ollama is, for indexing and searching with an <code>ollama://</code> model, and the model a new index is built with. Empty = Ollama on this machine (<code>127.0.0.1:11434</code>) and the built-in default model. Kept in <code>~/.simargl/config.json</code> (<code>ollama_host</code>, <code>model</code>), simargl's alone — boyan and magura do not read it. On the command line <code>--host</code> and <code>--model</code> win over it; a host written in a model key (<code>ollama://name@host</code>) is used when no address is set. A search always uses the model its index was built with. Port 11434 when the address names none.",
+  set_model: "model of new indexes",
+  set_model_ph: "empty = the built-in default",
+  set_no_model: "Ollama at {h} has no model {m} — pull it on the Index tab, or choose another model here / --model",
 };
