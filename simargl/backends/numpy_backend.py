@@ -118,6 +118,32 @@ class NumpyBackend:
         db.commit()
         db.close()
 
+    def clear_units(self) -> None:
+        """Remove the index's units (vectors, previews, their files): index_units rebuilds them whole.
+        The tables are emptied by SQL, not deleted: on Windows a file another program holds open (a
+        running simargl ui) cannot be deleted, but its rows can."""
+        for name, table in (("units.db", "units"), ("unit_files.db", "unit_files")):
+            p = self._path(name)
+            if p.exists():
+                db = sqlite3.connect(p)
+                try:
+                    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+                        db.execute(f"DELETE FROM {table}")
+                        db.commit()
+                finally:
+                    db.close()
+        p = self._path("units.int8")
+        if p.exists():
+            try:
+                p.unlink()
+            except PermissionError:
+                try:
+                    with open(p, "r+b") as f:
+                        f.truncate(0)
+                except OSError as e:
+                    raise RuntimeError(f"{p} is held open by another program (a running simargl ui or "
+                                       f"MCP server?): close it and index again ({e})") from e
+
     def write_unit_files(self, rows: list[tuple]) -> None:
         db = sqlite3.connect(self._path("unit_files.db"))
         db.execute(

@@ -68,3 +68,101 @@ def test_index_units_warns_on_empty_units(mock_embedder, tiny_db, tmp_path, caps
                          mode="tasks", backend_type="numpy")
     assert result["empty_units"] == result["units_indexed"] == 2
     assert "ALL of them" in capsys.readouterr().err
+
+
+# ── one model per index (index_model) ────────────────────────────────────────
+
+def _meta(tmp_path, project="test"):
+    import json
+    return json.loads((tmp_path / project / "meta.json").read_text(encoding="utf-8"))
+
+
+def test_new_index_takes_settings_model(mock_embedder, tiny_repo, tmp_path, monkeypatch):
+    monkeypatch.setattr("simargl.indexer.default_model", lambda: "ollama://embeddinggemma")
+    r = index_files(str(tiny_repo), project_id="test", store_dir=str(tmp_path), backend_type="numpy")
+    assert r["model"] == "ollama://embeddinggemma"
+    assert _meta(tmp_path)["model_key"] == "ollama://embeddinggemma"
+
+
+def test_existing_index_keeps_its_model_when_settings_change(mock_embedder, tiny_repo, tmp_path, monkeypatch):
+    monkeypatch.setattr("simargl.indexer.default_model", lambda: "ollama://granite-embedding:30m")
+    index_files(str(tiny_repo), project_id="test", store_dir=str(tmp_path), backend_type="numpy")
+    monkeypatch.setattr("simargl.indexer.default_model", lambda: "ollama://embeddinggemma")   # Settings changed
+    (tiny_repo / "new_file.py").write_text("def added(): pass\n")
+    r = index_files(str(tiny_repo), project_id="test", store_dir=str(tmp_path), backend_type="numpy")
+    assert r["files_new"] == 1 and r["model"] == "ollama://granite-embedding:30m"
+    assert _meta(tmp_path)["model_key"] == "ollama://granite-embedding:30m"
+
+
+def test_existing_index_refuses_another_model(mock_embedder, tiny_repo, tmp_path):
+    from simargl.indexer import IndexModelError
+    index_files(str(tiny_repo), model_key="ollama://granite-embedding:30m", project_id="test",
+                store_dir=str(tmp_path), backend_type="numpy")
+    with pytest.raises(IndexModelError, match="granite-embedding:30m"):
+        index_files(str(tiny_repo), model_key="ollama://embeddinggemma", project_id="test",
+                    store_dir=str(tmp_path), backend_type="numpy", full=True)
+    # the same model on another host is the same model
+    r = index_files(str(tiny_repo), model_key="ollama://granite-embedding:30m@panteon.local:11434",
+                    project_id="test", store_dir=str(tmp_path), backend_type="numpy")
+    assert r["model"] == "ollama://granite-embedding:30m"
+
+
+def test_units_into_a_files_index_take_its_model(mock_embedder, tiny_repo, tiny_db, tmp_path, monkeypatch):
+    index_files(str(tiny_repo), model_key="ollama://granite-embedding:30m", project_id="test",
+                store_dir=str(tmp_path), backend_type="numpy")
+    monkeypatch.setattr("simargl.indexer.default_model", lambda: "ollama://embeddinggemma")
+    r = index_units(str(tiny_db), project_id="test", store_dir=str(tmp_path), backend_type="numpy")
+    assert r["model"] == "ollama://granite-embedding:30m"
+
+
+def test_index_without_recorded_model_is_legacy(mock_embedder, tiny_repo, tmp_path):
+    import json
+    index_files(str(tiny_repo), model_key="bge-small", project_id="test", store_dir=str(tmp_path),
+                backend_type="numpy")
+    m = _meta(tmp_path); del m["model_key"]
+    (tmp_path / "test" / "meta.json").write_text(json.dumps(m), encoding="utf-8")
+    r = index_files(str(tiny_repo), project_id="test", store_dir=str(tmp_path), backend_type="numpy")
+    assert r["model"] == "bge-small"
+
+
+def test_index_units_again_replaces_not_doubles(mock_embedder, tiny_db, tmp_path):
+    import sqlite3
+
+    def count(db, sql):
+        con = sqlite3.connect(db)
+        try:
+            return con.execute(sql).fetchone()
+        finally:
+            con.close()
+
+    d = tmp_path / "t"
+    index_units(str(tiny_db), model_key="bge-small", project_id="t", store_dir=str(tmp_path), backend_type="numpy")
+    first = count(d / "unit_files.db", "SELECT COUNT(*) FROM unit_files")[0]
+    for _ in range(2):
+        index_units(str(tiny_db), model_key="bge-small", project_id="t", store_dir=str(tmp_path),
+                    backend_type="numpy")
+    n, distinct = count(d / "units.db", "SELECT COUNT(*), COUNT(DISTINCT unit_id) FROM units")
+    assert n == distinct
+    assert (d / "units.int8").stat().st_size == n * mock_embedder.dim          # one vector per unit
+    assert count(d / "unit_files.db", "SELECT COUNT(*) FROM unit_files")[0] == first
+
+
+def test_clear_units_while_the_db_is_open_elsewhere(mock_embedder, tiny_db, tmp_path):
+    import sqlite3
+    index_units(str(tiny_db), model_key="bge-small", project_id="t", store_dir=str(tmp_path), backend_type="numpy")
+    held = sqlite3.connect(tmp_path / "t" / "units.db")           # a running ui reading it
+    try:
+        index_units(str(tiny_db), model_key="bge-small", project_id="t", store_dir=str(tmp_path),
+                    backend_type="numpy")
+        n, distinct = held.execute("SELECT COUNT(*), COUNT(DISTINCT unit_id) FROM units").fetchone()
+        assert n == distinct
+    finally:
+        held.close()
+
+
+def test_index_units_keeps_the_files_of_the_index(mock_embedder, tiny_repo, tiny_db, tmp_path):
+    index_files(str(tiny_repo), model_key="bge-small", project_id="t", store_dir=str(tmp_path), backend_type="numpy")
+    before = (tmp_path / "t" / "files.int8").stat().st_size
+    index_units(str(tiny_db), project_id="t", store_dir=str(tmp_path), backend_type="numpy")
+    index_units(str(tiny_db), project_id="t", store_dir=str(tmp_path), backend_type="numpy")
+    assert (tmp_path / "t" / "files.int8").stat().st_size == before

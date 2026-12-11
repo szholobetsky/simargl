@@ -238,7 +238,7 @@ def retrieve(
 @mcp.tool()
 def index_files(
     path: str,
-    model_key: str = DEFAULT_MODEL,
+    model_key: str = "",
     project_id: str = "default",
     store_dir: str = STORE_DIR,
     chunk_size: int = 400,
@@ -247,14 +247,14 @@ def index_files(
     try:
         store_dir, project_id = _resolve(store_dir, project_id)
         result = _index_files(
-            path, model_key=model_key, project_id=project_id,
+            path, model_key=model_key or None, project_id=project_id,
             store_dir=store_dir, chunk_size=chunk_size,
             backend_type=_BACKEND_TYPE, db_url=_DB_URL,
         )
         return (
             f"New: {result['files_new']}  Modified: {result['files_modified']}  "
             f"Deleted: {result['files_deleted']}  Chunks: {result['chunks_added']}  "
-            f"model={model_key}  project={project_id}"
+            f"model={result['model']}  project={project_id}"
         )
     except Exception as e:
         return f"ERROR: {e}"
@@ -263,7 +263,7 @@ def index_files(
 @mcp.tool()
 def index_units(
     db_path: str,
-    model_key: str = DEFAULT_MODEL,
+    model_key: str = "",
     project_id: str = "default",
     store_dir: str = STORE_DIR,
     mode: str = "auto",
@@ -277,13 +277,13 @@ def index_units(
     try:
         store_dir, project_id = _resolve(store_dir, project_id)
         result = _index_units(
-            db_path, model_key=model_key, project_id=project_id,
+            db_path, model_key=model_key or None, project_id=project_id,
             store_dir=store_dir, mode=mode,
             backend_type=_BACKEND_TYPE, db_url=_DB_URL,
         )
         return (
             f"Indexed {result['units_indexed']} units  (mode={result['mode_used']})  "
-            f"model={model_key}  project={project_id}"
+            f"model={result['model']}  project={project_id}"
         )
     except Exception as e:
         return f"ERROR: {e}"

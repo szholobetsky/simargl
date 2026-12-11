@@ -63,7 +63,7 @@ def main():
     idx_files = idx_sub.add_parser("files")
     idx_files.add_argument("path")
     idx_files.add_argument("--project", default="default")
-    idx_files.add_argument("--model", default=None)
+    idx_files.add_argument("--model", default=None, help="a new index: this model (default: Settings, else granite); an existing index keeps its own")
     _add_host_arg(idx_files)
     idx_files.add_argument("--chunk-size", type=int, default=400)
     idx_files.add_argument("--full", action="store_true",
@@ -73,7 +73,7 @@ def main():
     idx_units = idx_sub.add_parser("units")
     idx_units.add_argument("db_path", nargs="?", default="units.db")
     idx_units.add_argument("--project", default="default")
-    idx_units.add_argument("--model", default=None)
+    idx_units.add_argument("--model", default=None, help="a new index: this model (default: Settings, else granite); an existing index keeps its own")
     _add_host_arg(idx_units)
     idx_units.add_argument("--mode", default="auto", choices=["auto", "tasks", "commits"])
     idx_units.add_argument("--last", type=int, default=None, metavar="N",
@@ -239,11 +239,10 @@ def main():
 
     elif args.cmd == "index" and args.idx_cmd == "files":
         from ..indexer import index_files
-        from ..embedder import default_model
         try:
             result = index_files(
                 args.path,
-                model_key=args.model or default_model(),
+                model_key=args.model,          # None: the index's own, or Settings' for a new one
                 project_id=args.project,
                 store_dir=args.store_dir,
                 chunk_size=args.chunk_size,
@@ -255,16 +254,15 @@ def main():
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
         print(f"Done. New: {result['files_new']}  Modified: {result['files_modified']}  "
-              f"Deleted: {result['files_deleted']}  Chunks: {result['chunks_added']}")
+              f"Deleted: {result['files_deleted']}  Chunks: {result['chunks_added']}  Model: {result['model']}")
         _remember_store(args.store_dir)
 
     elif args.cmd == "index" and args.idx_cmd == "units":
         from ..indexer import index_units
-        from ..embedder import default_model
         try:
             result = index_units(
                 args.db_path,
-                model_key=args.model or default_model(),
+                model_key=args.model,          # None: the index's own, or Settings' for a new one
                 project_id=args.project,
                 store_dir=args.store_dir,
                 mode=args.mode,
@@ -277,7 +275,8 @@ def main():
             sys.exit(1)
         last_str = f"  Last: {result['last']}" if result['last'] else ""
         empty_str = f"  Empty: {result['empty_units']}" if result.get("empty_units") else ""
-        print(f"Done. Units: {result['units_indexed']}  Mode: {result['mode_used']}{last_str}{empty_str}")
+        print(f"Done. Units: {result['units_indexed']}  Mode: {result['mode_used']}{last_str}{empty_str}"
+              f"  Model: {result['model']}")
         _remember_store(args.store_dir)
 
     elif args.cmd == "search":

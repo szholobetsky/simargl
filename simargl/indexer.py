@@ -5,6 +5,12 @@ Incremental indexing:
   - Re-embeds modified files (marks old chunks deleted, appends new)
   - Marks deleted files (in index but missing on disk) as deleted
   - Use simargl vacuum to compact the int8 file after many incremental runs
+
+One model per index (index_model): a new index is built with the model asked for, else Settings'
+"model", else config.DEFAULT_MODEL; an index that exists is updated with ITS OWN model (meta.json
+"model_key") whatever Settings says now - a search embeds the query with that same model, so the
+vectors and the query always come from one place. Asking an existing index for another model is
+refused (the vectors are appended: two models would mix, silently when their sizes match).
 """
 from __future__ import annotations
 
@@ -17,8 +23,8 @@ from pathlib import Path
 from tqdm import tqdm
 
 from . import schema
-from .config import DEFAULT_MODEL, STORE_DIR
-from .embedder import get_embedder
+from .config import LEGACY_MODEL, STORE_DIR
+from .embedder import default_model, get_embedder, split_ollama_key
 from .backends import make_backend
 from .utils import preprocess_text, combine_fields, norm_path, module_from_path, chunk_text
 
@@ -40,9 +46,45 @@ KNOWN_NAMES = {
 }
 
 
+class IndexModelError(RuntimeError):
+    """An existing index asked to take vectors of another model."""
+
+
+def same_model(a: str, b: str) -> bool:
+    """Two model keys name one model: an Ollama key's own host does not matter
+    ('ollama://granite-embedding:30m@panteon.local' = 'ollama://granite-embedding:30m')."""
+    if a.startswith("ollama://") and b.startswith("ollama://"):
+        return split_ollama_key(a)[0] == split_ollama_key(b)[0]
+    return a == b
+
+
+def _has_vectors(backend) -> bool:
+    path = getattr(backend, "_path", None)
+    if path is None:                    # another backend: a meta.json means an index
+        return True
+    return path("files.int8").exists() or path("units.int8").exists()
+
+
+def index_model(backend, requested: str | None = None, where: str = "") -> str:
+    """The model to build / update this index with (see the module's docstring)."""
+    try:
+        meta = backend.load_meta()
+    except FileNotFoundError:
+        meta = None
+    if not meta or not _has_vectors(backend):
+        return requested or default_model()
+    current = meta.get("model_key") or LEGACY_MODEL
+    if not requested or same_model(requested, current):
+        return current
+    raise IndexModelError(
+        f"the index {where or ''} was built with {current}: it is updated and searched with that model "
+        f"only. To use {requested}: build a new index (another --project), or remove this index's "
+        f"folder and index again.")
+
+
 def index_files(
     path: str,
-    model_key: str = DEFAULT_MODEL,
+    model_key: str | None = None,
     project_id: str = "default",
     store_dir: str = STORE_DIR,
     chunk_size: int = 400,
@@ -55,11 +97,13 @@ def index_files(
     Incremental by default: skips files unchanged since last index (mtime check).
     Pass full=True to re-embed everything regardless of mtime.
 
-    Returns: {files_new, files_modified, files_deleted, chunks_added}
+    model_key: None = the index's own model, or Settings' for a new index (index_model).
+    Returns: {files_new, files_modified, files_deleted, chunks_added, model}
     """
-    embedder = get_embedder(model_key)
     backend = make_backend(backend_type, store_dir=store_dir,
                            project_id=project_id, db_url=db_url)
+    model_key = index_model(backend, model_key, f"{store_dir}/{project_id}")
+    embedder = get_embedder(model_key)
 
     # load previous indexed_at timestamp (unix) — 0 means index everything
     prev_ts: float = 0.0
@@ -179,12 +223,13 @@ def index_files(
         "files_modified": files_modified,
         "files_deleted": files_deleted,
         "chunks_added": chunks_added,
+        "model": model_key,
     }
 
 
 def index_units(
     db_path: str,
-    model_key: str = DEFAULT_MODEL,
+    model_key: str | None = None,
     project_id: str = "default",
     store_dir: str = STORE_DIR,
     mode: str = "auto",
@@ -199,10 +244,12 @@ def index_units(
     mode="commits" → COMMIT.MESSAGE grouped by SHA
     Table names are resolved per file (TASK/TASKS, COMMIT/COMMITS) — see schema.py.
     last=N         → use only the N most recent tasks/commits (by commit date)
+    model_key: None = the index's own model, or Settings' for a new index (index_model).
     """
-    embedder = get_embedder(model_key)
     backend = make_backend(backend_type, store_dir=store_dir,
                            project_id=project_id, db_url=db_url)
+    model_key = index_model(backend, model_key, f"{store_dir}/{project_id}")
+    embedder = get_embedder(model_key)
 
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
@@ -322,6 +369,10 @@ def index_units(
 
     if texts:
         vecs = embedder.encode(texts)
+        # the units are read whole from the database (or its last N): they replace the index's units -
+        # appending doubled every task on each re-index. Cleared only now, after the embedding: a
+        # failed run leaves the old units in place.
+        backend.clear_units()
         backend.write_units(unit_ids, unit_types, previews, vecs, embedder.dim)
         backend.write_unit_files(unit_file_rows)
 
@@ -341,7 +392,8 @@ def index_units(
         pass
     backend.save_meta(meta)
 
-    return {"units_indexed": len(texts), "mode_used": mode, "last": last, "empty_units": empty}
+    return {"units_indexed": len(texts), "mode_used": mode, "last": last, "empty_units": empty,
+            "model": model_key}
 
 
 EMPTY_SHARE = 0.2   # above this share of empty units the index is likely useless

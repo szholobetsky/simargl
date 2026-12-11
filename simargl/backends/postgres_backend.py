@@ -196,6 +196,12 @@ class PostgresBackend:
                 for i in range(len(unit_ids))
             ])
 
+    def clear_units(self) -> None:
+        """Remove the index's units and their files: index_units rebuilds them whole."""
+        with self._cur() as cur:
+            for t in ("units", "unit_files"):
+                cur.execute(f"DROP TABLE IF EXISTS {self._tbl(t)};")
+
     def write_unit_files(self, rows: list[tuple]) -> None:
         self._ensure_unit_files_table()
         from psycopg2.extras import execute_values

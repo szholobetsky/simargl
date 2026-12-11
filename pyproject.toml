@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "simargl"
-version = "0.1.12"
+version = "0.1.13"
 description = "Task-to-code retrieval — MCP server and web UI"
 requires-python = ">=3.10"
 license = "MIT"
