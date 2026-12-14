@@ -70,27 +70,6 @@ I18N.fr = {
   // status
   st_index: 'Index {p}', st_store: 'Stockage', download_zip: 'télécharger l\'index (zip)',
 
-  // triangulation
-  tab_tri: 'Triangulation',
-  x_none: '— aucun —',
-  x_code_project: 'code',
-  x_depth: 'fichiers par outil',
-  x_btn: 'Trianguler',
-  x_status: '{ms} ms · {n} outils · {moved} chemins déplacés résolus par la carte',
-  x_tool_line: '{n} fichiers · {s} s',
-  x_idents: 'mots de la tâche qui mènent au code', x_word_title: '{i} identifiants · {f} fichiers',
-  x_top: 'La réponse fusionnée (top {n} sous la bande)',
-  x_group_3: 'les trois : {n}',
-  x_group_2: 'deux sur trois : {n}',
-  x_group_1: 'un seul outil : {n}',
-  x_was: 'dans l\'historique des tâches sous {p}',
-  x_companion: 'compagnon · {p} des tâches passées', x_companion_title: 'Change avec une grande part de toutes les tâches (un registre, un fichier de messages, le build). Souvent dans la modification, rarement son cœur — gardé à sa place, seulement marqué.',
-  x_gone: 'absent du code actuel', x_gone_title: 'L’historique des tâches connaît ce chemin, mais le code actuel (la carte svitovyd) n’a ni ce fichier ni un fichier du même nom.',
-  x_each: 'chaque outil séparément',
-  x_moved: 'La fusion est celle de <b>Magura</b> quand elle est installée (une quatrième source — le glossaire — et les isolés de chaque outil). Sa propre page — triangulation, un champ à travers les couches — est <code>magura ui</code> (port 8092).',
-  x_guide_t: 'Comment fonctionne la triangulation',
-  x_guide_1: 'Trois outils répondent séparément à la même tâche : <b>simargl</b> par le sens (des tâches passées semblables et les fichiers qu\'elles ont modifiés), <b>gamayun</b> par la statistique (des mots qui mènent significativement à des fichiers, les modifications conjointes), <b>svitovyd</b> par la structure (les mots de la tâche deviennent les identifiants qu’ils nomment, et les identifiants mènent aux fichiers qui les définissent). Les réponses sont fusionnées par <b>reciprocal rank fusion</b> à poids égaux — chaque outil ajoute 1 / (60 + rang) à un fichier. Dans l\'expérience (simrgl exp10, SonarQube, 200 tâches mises de côté), les outils partageaient environ un fichier sur quinze dans leurs top 10, et la fusion battait le meilleur d\'entre eux sur toutes les mesures (hit@10 0.62 → 0.755) ; des poids ajustés n\'ont pas fait mieux.',
-  x_guide_2: 'Les nombres colorés sont le rang du fichier chez chaque outil. Un fichier nommé par les trois est le pari le plus sûr ; un fichier venu seulement de l\'historique est souvent un compagnon (un test, un fichier de messages) ; un fichier venu seulement du code est un terrain neuf qu\'aucune tâche passée n\'a touché. L\'historique des tâches retient les chemins tels qu\'ils étaient : si une carte svitovyd est choisie, un chemin qui n\'existe plus est lu comme l\'unique fichier du code actuel portant le même nom, et les votes pour un fichier déplacé s\'additionnent.',
   // settings
   tab_settings: "Réglages",
   set_ollama_t: "Ollama",

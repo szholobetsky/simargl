@@ -18,8 +18,6 @@ opened, and every request names its store (and index).
   POST /api/admin          {store, project, action: vacuum|units|files, ...}  -> {job}
   POST /api/pull           {model}                     pull an ollama:// model into Ollama -> {job}
   GET  /api/jobs/<id>                                  {status, log, error}
-  GET  /api/tri/sources                                gamayun projects and svitovyd maps on this machine
-  POST /api/triangulate    {store, project, gamayun, map, query, k}  the three tools on one task, fused
   GET  /api/download?store=&project=                   the index as a zip
   GET  /api/transfer, POST /api/transfer/import        the Export tab (transfer.py): indexes to download,
                                                        a zip of one into a store
@@ -197,41 +195,6 @@ def _cli_job(args, cwd):
             job["status"] = "error"
             job["error"] = f"exit code {proc.returncode}"
     return _start_job(run)
-
-
-# ── triangulation: simargl (meaning), gamayun (statistics), svitovyd (structure) ──
-# The fusion lives in magura; simargl/triangulate.py is the adapter this page calls.
-
-from ..triangulate import triangulate as _triangulate
-
-
-def _gamayun_projects():
-    try:
-        from gamayun import store as gstore
-    except ImportError:
-        return []
-    out = []
-    for p in gstore.list_projects(start=_start):
-        src = p.get("source") or {}
-        if (Path(p["dir"]) / "triples.txt").is_file():
-            out.append({"project": p["project"], "dir": p["dir"], "repo": src.get("repo") or src.get("files") or p.get("root") or "",
-                        "kind": "files" if src.get("files") else "tasks"})
-    return out
-
-
-def _svitovyd_maps():
-    try:
-        from svitovyd import server as sserver
-    except ImportError:
-        return []
-    seen, out = set(), []
-    for m in sserver._read_registry() + sserver._discover(_start):
-        a = os.path.abspath(m)
-        if a not in seen and os.path.isfile(a):
-            seen.add(a)
-            d = sserver._describe(a)
-            out.append({"map": d["map"], "root": d["root"], "name": d["name"]})
-    return out
 
 
 # ── app ──────────────────────────────────────────────────────────────────────
@@ -470,27 +433,6 @@ def create_app():
         def run(job):
             ollama_pull(key, log=lambda s: (job["log"].append(str(s)), job["log"].__delitem__(slice(None, -200))))
         return jsonify({"job": _start_job(run)})
-
-    @app.get("/api/tri/sources")
-    def tri_sources():
-        return jsonify({"gamayun": _gamayun_projects(), "svitovyd": _svitovyd_maps()})
-
-    @app.post("/api/triangulate")
-    def triangulate():
-        b = request.get_json(silent=True) or {}
-        store = project = None
-        errors = {}
-        if b.get("store") and b.get("project"):
-            try:
-                store = _store_arg(b)
-                project = _project_arg(store, b)
-            except Exception as e:                      # the other tools still answer
-                errors["simargl"] = str(e)
-                store = project = None
-        return jsonify(_triangulate(b.get("query"), store=store, project=project, errors=errors,
-                                    gamayun=b.get("gamayun"), map_path=b.get("map"),
-                                    k=_num(b, "k", 50, lo=5, hi=200), mode=b.get("mode") or "task",
-                                    sort=b.get("sort") or "freq", top_k=_num(b, "top_k", 10, lo=1, hi=200)))
 
     @app.get("/api/jobs/<jid>")
     def job(jid):

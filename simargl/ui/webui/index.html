@@ -31,7 +31,6 @@
   <div class="brand"><span class="logo">🐺</span> Simargl <small data-i18n="tagline">task-to-code search over the task history</small></div>
   <nav>
     <button class="tab active" data-tab="search" data-i18n="tab_search">Search</button>
-    <button class="tab" data-tab="tri" data-i18n="tab_tri">Triangulation</button>
     <button class="tab" data-tab="rrf" data-i18n="tab_rrf">RRF</button>
     <button class="tab" data-tab="retrieve" data-i18n="tab_retrieve">Retrieve</button>
     <button class="tab" data-tab="blackhole" data-i18n="tab_blackhole">Blackholes</button>
@@ -80,26 +79,6 @@
       <summary data-i18n="search_guide_t">How the search works</summary>
       <p data-i18n-html="search_guide_1"></p>
       <p data-i18n-html="search_guide_2"></p>
-    </details>
-  </section>
-
-  <!-- TRIANGULATION -->
-  <section id="tab-tri" class="panel">
-    <p class="dim" data-i18n-html="x_moved"></p>
-    <textarea id="x-query" rows="4" data-i18n-ph="query_ph"></textarea>
-    <div class="params">
-      <label class="toolsel" style="grid-column: span 2"><span><span class="tdot simargl"></span> simargl</span><input id="x-sim" disabled></label>
-      <label class="toolsel" style="grid-column: span 2"><span><span class="tdot gamayun"></span> gamayun</span><select id="x-gam"></select></label>
-      <label class="toolsel" style="grid-column: span 2"><span><span class="tdot svitovyd"></span> svitovyd</span><select id="x-svi"></select></label>
-      <label><span data-i18n="sort">sort</span><select id="x-sort"><option value="freq" data-i18n="sort_freq">freq</option><option value="rank" data-i18n="sort_rank">rank</option></select></label>
-      <label><span data-i18n="x_depth">files per tool</span><input id="x-k" type="number" min="5" max="200" value="50"></label>
-    </div>
-    <div class="row"><button id="x-go" class="primary" data-i18n="x_btn">Triangulate</button><span id="x-status" class="dim"></span></div>
-    <div id="x-out"></div>
-    <details class="guide">
-      <summary data-i18n="x_guide_t">How triangulation works</summary>
-      <p data-i18n-html="x_guide_1"></p>
-      <p data-i18n-html="x_guide_2"></p>
     </details>
   </section>
 

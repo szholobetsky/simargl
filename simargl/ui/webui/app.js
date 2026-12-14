@@ -27,7 +27,6 @@ function showTab(name) {
   if (name === 'index') loadModels();
   if (name === 'status' && store()) runStatus();
   if (name === 'rrf') fillSources();
-  if (name === 'tri') loadTriSources();
   if (name === 'settings') loadSettings();
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
@@ -107,12 +106,12 @@ function clearViews() {
 }
 $('store').onchange = () => {
   try { localStorage.setItem('simargl-store', store()); } catch {}
-  clearViews(); renderProjects(); fillSources(); fillTriSources();
+  clearViews(); renderProjects(); fillSources();
   if (currentTab === 'status') runStatus();
 };
 $('project').onchange = () => {
   try { localStorage.setItem('simargl-project', project()); } catch {}
-  clearViews(); renderScope(); fillTriSources();
+  clearViews(); renderScope();
   if (currentTab === 'status') runStatus();
 };
 $('refresh').onclick = () => loadStores();
@@ -276,72 +275,6 @@ function answerMap(box, units, files) {
     g.addEventListener('mouseleave', () => { tip.hidden = true; svg.classList.remove('focus'); lines.forEach(l => l.classList.remove('on')); gN.childNodes.forEach(c => c.classList.remove('on')); });
   });
 }
-
-// ── triangulation: simargl, gamayun, svitovyd on one task, fused by rank ──
-let triSources = null, lastTri = null;
-const TOOLS = ['simargl', 'gamayun', 'svitovyd'];
-const nameOf = p => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop().toLowerCase();
-
-async function loadTriSources() {
-  try { triSources = await api('/api/tri/sources'); } catch (e) { $('x-status').innerHTML = errHtml(e); return; }
-  fillTriSources();
-}
-// pick the gamayun project and the svitovyd map of the same repository as the chosen store
-function fillTriSources() {
-  if (!triSources) return;
-  const s = storeInfo(), repo = s ? nameOf(s.root) : '';
-  $('x-sim').value = s && project() ? `${s.name} · ${project()}` : t('x_none');
-  const keepG = $('x-gam').value, keepS = $('x-svi').value;
-  $('x-gam').innerHTML = `<option value="">${esc(t('x_none'))}</option>` + triSources.gamayun.map(g =>
-    `<option value="${esc(g.dir)}">${esc(g.project)}${g.kind === 'files' ? ' · ' + esc(t('x_code_project')) : ''}</option>`).join('');
-  $('x-svi').innerHTML = `<option value="">${esc(t('x_none'))}</option>` + triSources.svitovyd.map(m =>
-    `<option value="${esc(m.map)}">${esc(m.name)}</option>`).join('');
-  const g = triSources.gamayun.find(x => x.kind === 'tasks' && (nameOf(x.repo) === repo || x.project === repo))
-    || triSources.gamayun.find(x => x.kind === 'tasks' && repo.includes(x.project));
-  const m = triSources.svitovyd.find(x => nameOf(x.root) === repo || x.name.toLowerCase() === repo);
-  $('x-gam').value = keepG && triSources.gamayun.some(x => x.dir === keepG) ? keepG : (g ? g.dir : '');
-  $('x-svi').value = keepS && triSources.svitovyd.some(x => x.map === keepS) ? keepS : (m ? m.map : '');
-}
-
-async function runTri() {
-  const q = $('x-query').value.trim();
-  if (!q) return;
-  $('x-status').textContent = t('searching');
-  try {
-    const t0 = performance.now();
-    const res = await api('/api/triangulate', { store: store(), project: project(), gamayun: $('x-gam').value,
-      map: $('x-svi').value, query: q, k: +$('x-k').value || 50, sort: $('x-sort').value });
-    lastTri = { res, ms: Math.round(performance.now() - t0) };
-    drawTri();
-  } catch (e) { $('x-status').innerHTML = errHtml(e); }
-}
-
-function drawTri() {
-  const { res, ms } = lastTri;
-  const used = TOOLS.filter(x => res.tools[x]);
-  $('x-status').textContent = t('x_status', { ms, n: used.length, moved: res.moved || 0 });
-  const errs = Object.entries(res.errors || {}).map(([k, v]) => `<div class="err">${esc(k)}: ${esc(v)}</div>`).join('');
-  const top = res.fused.slice(0, res.top);
-  const groups = [3, 2, 1].map(n => top.filter(f => f.tools === n).length);
-  const total = Math.max(1, top.length);
-  const strip = `<div class="agree">${groups.map((g, i) => g ? `<span style="width:${100 * g / total}%;background:color-mix(in oklab, var(--accent) ${[100, 60, 25][i]}%, var(--panel))" title="${esc(t('x_group_' + (3 - i), { n: g }))}"></span>` : '').join('')}</div>
-    <div class="legend">${groups.map((g, i) => `<span>${esc(t('x_group_' + (3 - i), { n: g }))}</span>`).join('')}
-      ${Object.entries(res.overlap || {}).map(([k, v]) => `<span>${esc(k.replace('|', ' ∩ '))} ${pct(v)}</span>`).join('')}</div>`;
-  const per = used.map(x => `<span class="tdot ${x}"></span> ${x} <span class="dim">${esc(t('x_tool_line', { n: res.tools[x].length, s: res.times[x] }))}</span>`).join(' &nbsp; ');
-  const rows = res.fused.map((f, i) => `<tr><td class="r">${i + 1}</td>
-      <td class="r">${TOOLS.map(x => `<span class="trank ${x}${f.ranks[x] ? ' on' : ''}" title="${esc(x)}">${f.ranks[x] || '·'}</span>`).join('')}</td>
-      <td><span class="mono" title="${esc(f.file)}">${esc(f.file)}</span>${f.share ? ` <span class="badge comp" title="${esc(t('x_companion_title'))}">${esc(t('x_companion', { p: pct(f.share) }))}</span>` : ''}${f.gone ? ` <span class="badge gone" title="${esc(t('x_gone_title'))}">${esc(t('x_gone'))}</span>` : ''}${f.was ? `<div class="moved">${esc(t('x_was', { p: f.was.join(', ') }))}</div>` : ''}</td></tr>`).join('');
-  const idents = (res.identifiers || []).length ? `<div class="dim">${esc(t('x_idents'))}: ${res.identifiers.map(x => `<code title="${esc(t('x_word_title', { i: x.identifiers, f: x.files }))}">${esc(x.word)}</code>`).join(', ')}</div>` : '';
-  $('x-out').innerHTML = `${errs}<div class="row">${per}</div>${idents}
-    <h2>${esc(t('x_top', { n: res.top }))}</h2>${strip}
-    <table class="h fused"><tr><th>#</th><th>${TOOLS.map(x => `<span class="tdot ${x}"></span>`).join(' ')}</th><th>${esc(t('h_files'))}</th></tr>${rows}</table>
-    <details><summary class="dim">${esc(t('x_each'))}</summary><div class="res-grid" style="grid-template-columns:repeat(${Math.max(1, used.length)}, minmax(0,1fr))">
-      ${used.map(x => `<div><h3><span class="tdot ${x}"></span> ${x}</h3><ol class="results">${res.tools[x].slice(0, 20).map(f =>
-        `<li><span class="mono" title="${esc(f.file)}">${esc(base(f.file))}</span> <span class="dim">${esc(f.why || '')}</span></li>`).join('')}</ol></div>`).join('')}
-    </div></details>`;
-}
-$('x-go').onclick = runTri;
-$('x-query').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) runTri(); });
 
 // ── RRF ──────────────────────────────────────────────
 function fillSources() {
@@ -513,8 +446,6 @@ langHooks.push(() => {
   renderStores();
   fillSources();
   if (lastSearch && $('s-out').innerHTML) drawSearch();
-  fillTriSources();
-  if (lastTri && $('x-out').innerHTML) drawTri();
   if (lastRrf && $('r-out').innerHTML) drawRrf();
   if (lastBh && $('b-out').innerHTML) drawBh();
   if (lastStatus && $('st-out').innerHTML) drawStatus();
@@ -532,6 +463,5 @@ loadStores().then(() => {
     $('s-query').value = u.get('q');
     if (u.get('mode')) $('s-mode').value = u.get('mode');
     if (tab === 'search') runSearch();
-    if (tab === 'tri') { $('x-query').value = u.get('q'); loadTriSources().then(runTri); }
   }
 }).catch(e => { $('scope').innerHTML = errHtml(e); });

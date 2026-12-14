@@ -70,27 +70,6 @@ I18N.pt = {
   // status
   st_index: 'Índice {p}', st_store: 'Armazém', download_zip: 'baixar o índice (zip)',
 
-  // triangulation
-  tab_tri: 'Triangulação',
-  x_none: '— nenhum —',
-  x_code_project: 'código',
-  x_depth: 'arquivos por ferramenta',
-  x_btn: 'Triangular',
-  x_status: '{ms} ms · {n} ferramentas · {moved} caminhos movidos resolvidos pelo mapa',
-  x_tool_line: '{n} arquivos · {s} s',
-  x_idents: 'palavras da tarefa que levam ao código', x_word_title: '{i} identificadores · {f} arquivos',
-  x_top: 'A resposta fundida (top {n} abaixo da faixa)',
-  x_group_3: 'as três: {n}',
-  x_group_2: 'duas de três: {n}',
-  x_group_1: 'só uma ferramenta: {n}',
-  x_was: 'no histórico de tarefas como {p}',
-  x_companion: 'companheiro · {p} das tarefas passadas', x_companion_title: 'Muda com uma grande parte de todas as tarefas (um registro, um arquivo de mensagens, o build). Muitas vezes faz parte da mudança, raramente é o seu núcleo — fica no lugar, apenas marcado.',
-  x_gone: 'não está no código atual', x_gone_title: 'O histórico de tarefas lembra este caminho, mas o código atual (o mapa do svitovyd) não tem esse arquivo nem um com o mesmo nome.',
-  x_each: 'cada ferramenta separadamente',
-  x_moved: 'A fusão é a da <b>Magura</b> quando está instalada (uma quarta fonte — o glossário — e os isolados de cada ferramenta). A sua própria página — triangulação, um campo através das camadas — é <code>magura ui</code> (porta 8092).',
-  x_guide_t: 'Como a triangulação funciona',
-  x_guide_1: 'Três ferramentas respondem à mesma tarefa por conta própria: <b>simargl</b> pelo significado (tarefas passadas parecidas e os arquivos que alteraram), <b>gamayun</b> pela estatística (palavras que levam significativamente a arquivos, mudanças conjuntas), <b>svitovyd</b> pela estrutura (as palavras da tarefa tornam-se os identificadores que nomeiam, e os identificadores levam aos arquivos que os definem). As respostas são fundidas por <b>reciprocal rank fusion</b> com pesos iguais — cada ferramenta soma 1 / (60 + posição) a um arquivo. No experimento (simrgl exp10, SonarQube, 200 tarefas reservadas) as ferramentas compartilhavam nos seus top 10 cerca de um arquivo em quinze, e a fusão superou a melhor delas em todas as medidas (hit@10 0.62 → 0.755); pesos ajustados não foram melhores.',
-  x_guide_2: 'Os números coloridos são a posição do arquivo em cada ferramenta. Um arquivo que as três nomeiam é a aposta mais segura; um que só o histórico traz costuma ser um companheiro (um teste, um arquivo de mensagens); um que só o código traz é terreno novo que nenhuma tarefa passada tocou. O histórico de tarefas lembra os caminhos como eram: com um mapa do svitovyd escolhido, um caminho que não existe mais é lido como o único arquivo do código atual com o mesmo nome, então os votos para um arquivo movido se somam.',
   // settings
   tab_settings: "Configurações",
   set_ollama_t: "Ollama",

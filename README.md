@@ -25,9 +25,7 @@ Around that it offers:
 - **retrieve** — the matching text, ready to put into an LLM's context;
 - **blackhole** — detect files that answer almost any query (generated files, changelogs) and push
   them down;
-- **ui** — the same in the browser, plus **Triangulation**: one task asked of simargl,
-  [gamayun](https://pypi.org/project/gamayun-ontology/) and [svitovyd](https://pypi.org/project/svitovyd/)
-  at once;
+- **ui** — the same in the browser;
 - **an MCP server**, so AI agents can search the history and the code themselves.
 
 Embeddings run through Ollama, any OpenAI-compatible local server, or sentence-transformers. The
@@ -67,13 +65,12 @@ pip install "simargl[all]"       # torch + MCP + HTTP
 Python 3.10+. The core has no torch, so it installs anywhere Python runs; the embedding model can
 run in Ollama on the same machine or another one.
 
-On an Android phone (Termux), install numpy and scipy (scipy comes with gamayun, used by
-triangulation) from Termux's own packages first: they are compiled for ARM there, while pip would
-try to build them from source (a long build that needs compilers and often fails). pip then sees
-them installed and does not touch them:
+On an Android phone (Termux), install numpy from Termux's own packages first: it is compiled for
+ARM there, while pip would try to build it from source (a long build that needs compilers and
+often fails). pip then sees it installed and does not touch it:
 
 ```bash
-pkg update && pkg install python python-numpy python-scipy
+pkg update && pkg install python python-numpy
 pip install simargl
 ```
 
@@ -215,7 +212,7 @@ otherwise. An index records its model in `meta.json`, and every search uses that
 ```
 
 Where Ollama is: `--host <address>` on the command line (`download`, `index`, `search`, `rrf`,
-`retrieve`, `blackhole`, `triangulate`; as in 1bcoder), else simargl's **Settings** tab → Ollama URL
+`retrieve`, `blackhole`; as in 1bcoder), else simargl's **Settings** tab → Ollama URL
 (`ollama_host` in `~/.simargl/config.json`, simargl's own), else a host written in the model key,
 else this machine, `127.0.0.1:11434` (not `localhost`: on Windows it tries `::1` first and waits ~2 s
 a request). No Ollama there, or not the model, stops with an error saying what to set (Settings,
@@ -256,16 +253,6 @@ at a time.
 - **Search:** every mode and parameter; files with score bars, modules, the similar past tasks with
   their diffs, and the answer as a map: the similar tasks and the files they changed, so the files
   many of them share stand out.
-- **Triangulation:** one task asked of three tools at once: simargl (similar past tasks), gamayun
-  (words that significantly lead to files, files that change together) and svitovyd (identifiers
-  of the task that the code defines). Their answers are merged by equal-weight reciprocal rank
-  fusion; each file shows its rank in every tool, and a strip shows how many files all three, two
-  or one of them named. With a svitovyd map, a path the history remembers but today's code no
-  longer has is matched to the moved file or marked *not in today's code*. With a gamayun project,
-  a file that changes with at least 1 % of all past tasks (a messages file, the build) is marked a
-  *companion*: often part of a change, rarely its core.
-  The fusion itself lives in [magura](https://github.com/szholobetsky/magura) (with the glossary and
-  boyan as fourth and fifth sources): this page and `simargl triangulate` only forward to it.
 - **RRF:** several sources (`task:default`, `file:code`, …) merged by rank.
 - **Retrieve:** the matching text, ready for an LLM.
 - **Blackholes:** files that answer almost any query.
@@ -494,7 +481,7 @@ simargl is one of fifteen tools that together form an **intellectual development
 | **[alkonost](https://github.com/szholobetsky/alkonost)** | Browser cockpit for 1bcoder's flows — the `deepagent_*` spec pipeline (plan tree → specs → task board) and the glossary (build, browse, search), tuned for small local models |
 | **[gamayun](https://github.com/szholobetsky/gamayun)** | Statistical ontology without an LLM — builds triples of terms, identifiers, files and modules from task history or a folder of documents and code; every triple carries its significance test |
 | **[mokosh](https://github.com/szholobetsky/mokosh)** | Dataset gathering — commits of a git repository and the tasks of its tracker (Jira, GitHub, GitLab, YouTrack) in one SQLite database that the other tools read |
-| **[magura](https://github.com/szholobetsky/magura)** | The image of a term across the code, without a build — glossary term → code names → files; triangulation of simargl, gamayun, svitovyd, the glossary and boyan with each source's singles; a field traced through the layers |
+| **[magura](https://github.com/szholobetsky/magura)** | The image of a term across the code, without a build — glossary term → code names → files; the consensus of simargl, gamayun, svitovyd, the glossary and boyan with each source's singles; a field traced through the layers |
 | **[boyan](https://github.com/szholobetsky/boyan)** | The project's own vocabulary — the names a project uses for its parts, learned from its files and task history without an LLM, and a translator (word2vec on the project) from anyone's words to those names and their files; magura's fifth, independent source |
 | **[khors](https://github.com/szholobetsky/khors)** | Markdown document editor inside vyrii and alkonost — write beside the chat, a small local model rewrites the selection or writes at the cursor (shown as a diff to accept), Save as md / ODT / ODP in a theme with formulas and diagrams as LibreOffice objects |
 | **[chur](https://github.com/szholobetsky/chur)** | Projects as folders of md files — a table of your projects with their fields (sort, filter, saved views), a full-text search that shows the place, the values used in each field, and the same words in the other tools' records (yasna, 1bcoder, alkonost, vyrii); no database, the files are the only truth |

@@ -70,27 +70,6 @@ I18N.es = {
   // status
   st_index: 'Índice {p}', st_store: 'Almacén', download_zip: 'descargar el índice (zip)',
 
-  // triangulation
-  tab_tri: 'Triangulación',
-  x_none: '— ninguno —',
-  x_code_project: 'código',
-  x_depth: 'archivos por herramienta',
-  x_btn: 'Triangular',
-  x_status: '{ms} ms · {n} herramientas · {moved} rutas movidas resueltas con el mapa',
-  x_tool_line: '{n} archivos · {s} s',
-  x_idents: 'palabras de la tarea que llevan al código', x_word_title: '{i} identificadores · {f} archivos',
-  x_top: 'La respuesta fusionada (top {n} bajo la franja)',
-  x_group_3: 'las tres: {n}',
-  x_group_2: 'dos de tres: {n}',
-  x_group_1: 'una sola herramienta: {n}',
-  x_was: 'en el historial de tareas como {p}',
-  x_companion: 'compañero · {p} de las tareas pasadas', x_companion_title: 'Cambia con una gran parte de todas las tareas (un registro, un archivo de mensajes, el build). A menudo forma parte del cambio, rara vez es su núcleo — se queda en su sitio, solo marcado.',
-  x_gone: 'no está en el código actual', x_gone_title: 'El historial de tareas recuerda esta ruta, pero el código actual (el mapa de svitovyd) no tiene ese archivo ni uno con el mismo nombre.',
-  x_each: 'cada herramienta por separado',
-  x_moved: 'La fusión la calcula <b>Magura</b> cuando está instalada (una cuarta fuente — el glosario — y los aislados de cada herramienta). Su propia página — triangulación, un campo a través de las capas — es <code>magura ui</code> (puerto 8092).',
-  x_guide_t: 'Cómo funciona la triangulación',
-  x_guide_1: 'Tres herramientas responden a la misma tarea por su cuenta: <b>simargl</b> por el significado (tareas pasadas parecidas y los archivos que cambiaron), <b>gamayun</b> por la estadística (palabras que llevan significativamente a archivos, cambios conjuntos), <b>svitovyd</b> por la estructura (las palabras de la tarea se convierten en los identificadores que nombran, y los identificadores llevan a los archivos que los definen). Las respuestas se fusionan con <b>reciprocal rank fusion</b> de pesos iguales — cada herramienta suma 1 / (60 + rango) a un archivo. En el experimento (simrgl exp10, SonarQube, 200 tareas reservadas) las herramientas compartían en sus top 10 alrededor de un archivo de cada quince, y la fusión superó a la mejor de ellas en todas las medidas (hit@10 0.62 → 0.755); los pesos ajustados no lo hicieron mejor.',
-  x_guide_2: 'Los números de color son el rango del archivo en cada herramienta. Un archivo que nombran las tres es la apuesta más segura; uno que solo da el historial suele ser un compañero (una prueba, un archivo de mensajes); uno que solo da el código es terreno nuevo que ninguna tarea pasada tocó. El historial de tareas recuerda las rutas como eran: con un mapa de svitovyd elegido, una ruta que ya no existe se lee como el único archivo del código actual con el mismo nombre, así que los votos por un archivo movido se suman.',
   // settings
   tab_settings: "Ajustes",
   set_ollama_t: "Ollama",

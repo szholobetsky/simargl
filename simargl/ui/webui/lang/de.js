@@ -70,27 +70,6 @@ I18N.de = {
   // status
   st_index: 'Index {p}', st_store: 'Speicher', download_zip: 'Index herunterladen (zip)',
 
-  // triangulation
-  tab_tri: 'Triangulation',
-  x_none: '— keins —',
-  x_code_project: 'Code',
-  x_depth: 'Dateien pro Werkzeug',
-  x_btn: 'Triangulieren',
-  x_status: '{ms} ms · {n} Werkzeuge · {moved} verschobene Pfade über die Karte aufgelöst',
-  x_tool_line: '{n} Dateien · {s} s',
-  x_idents: 'Wörter der Aufgabe, die in den Code führen', x_word_title: '{i} Bezeichner · {f} Dateien',
-  x_top: 'Die vereinte Antwort (Top {n} unter dem Streifen)',
-  x_group_3: 'alle drei: {n}',
-  x_group_2: 'zwei von drei: {n}',
-  x_group_1: 'nur ein Werkzeug: {n}',
-  x_was: 'in der Aufgabenhistorie als {p}',
-  x_companion: 'Begleiter · {p} der früheren Aufgaben', x_companion_title: 'Ändert sich mit einem großen Anteil aller Aufgaben (eine Registry, eine Meldungsdatei, der Build). Oft Teil der Änderung, selten ihr Kern — bleibt an seinem Platz, nur markiert.',
-  x_gone: 'nicht im heutigen Code', x_gone_title: 'Die Aufgabenhistorie kennt diesen Pfad, aber der heutige Code (die svitovyd-Karte) hat weder diese Datei noch eine gleichnamige.',
-  x_each: 'jedes Werkzeug für sich',
-  x_moved: 'Die Verschmelzung rechnet <b>Magura</b>, wenn sie installiert ist (eine vierte Quelle — das Glossar — und die Einzelnen jedes Werkzeugs). Ihre eigene Seite — Triangulation, ein Feld durch die Schichten — ist <code>magura ui</code> (Port 8092).',
-  x_guide_t: 'Wie die Triangulation funktioniert',
-  x_guide_1: 'Drei Werkzeuge beantworten dieselbe Aufgabe für sich: <b>simargl</b> nach Bedeutung (frühere ähnliche Aufgaben und die Dateien, die sie geändert haben), <b>gamayun</b> nach Statistik (Wörter, die signifikant zu Dateien führen, gemeinsame Änderungen), <b>svitovyd</b> nach Struktur (die Wörter der Aufgabe werden zu den Bezeichnern, die sie nennen, und die Bezeichner führen zu den Dateien, die sie definieren). Die Antworten werden durch <b>Reciprocal Rank Fusion</b> mit gleichen Gewichten vereint — jedes Werkzeug gibt einer Datei 1 / (60 + Rang). Im Experiment (simrgl exp10, SonarQube, 200 zurückgehaltene Aufgaben) teilten die Werkzeuge in ihren Top 10 etwa eine von fünfzehn Dateien, und die Fusion schlug das beste von ihnen in jedem Maß (hit@10 0.62 → 0.755); abgestimmte Gewichte waren nicht besser.',
-  x_guide_2: 'Die farbigen Zahlen sind der Rang der Datei bei jedem Werkzeug. Eine Datei, die alle drei nennen, ist die sicherste Wahl; eine nur aus der Historie ist oft ein Begleiter (ein Test, eine Meldungsdatei); eine nur aus dem Code ist Neuland, das keine frühere Aufgabe berührt hat. Die Aufgabenhistorie merkt sich Pfade, wie sie waren: ist eine svitovyd-Karte gewählt, wird ein nicht mehr existierender Pfad als die eine Datei des heutigen Codes mit demselben Namen gelesen, sodass sich die Stimmen für eine verschobene Datei addieren.',
   // settings
   tab_settings: "Einstellungen",
   set_ollama_t: "Ollama",

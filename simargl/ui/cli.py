@@ -4,7 +4,6 @@ Usage:
   simargl index files <path> [--project P] [--model M]
   simargl index units [--project P] [--model M] [--mode auto|tasks|commits]
   simargl search "query" [--mode task|file|aggr] [--sort rank|freq] [--project P]
-  simargl triangulate "task text" [--top-n 10] [--format text|json|paths]   (forwards to magura triangulate)
   simargl status [--project P]
   simargl vacuum [--project P]
   simargl ui [--port 7861]
@@ -132,20 +131,6 @@ def main():
     rrf_p.add_argument("--score-blend", type=float, default=1.0, metavar="α")
     rrf_p.add_argument("--format", default="text", choices=["text", "json", "paths"])
     _add_backend_args(rrf_p)
-
-    # triangulate
-    tri = sub.add_parser("triangulate", help="Forwards to `magura triangulate` (the fusion lives in magura): files "
-                                             "for a task from simargl + gamayun + svitovyd + glossary + boyan. "
-                                             "Inside a project folder no options are needed")
-    tri.add_argument("query", help="Task text (title + description), or '-' to read from stdin")
-    tri.add_argument("--root", default=".", help="Project folder the sources are looked for in (default: .)")
-    tri.add_argument("--store-dir", default=".simargl")
-    tri.add_argument("--project", default=None, help="simargl index (default: 'default', else the first with tasks)")
-    tri.add_argument("--gamayun", default=None, metavar="DIR", help="gamayun project folder (default: under <root>/.gamayun)")
-    tri.add_argument("--map", default=None, metavar="FILE", help="svitovyd map (default: <root>/.svitovyd/<name>/map.txt)")
-    tri.add_argument("--top-n", type=int, default=10)
-    _add_host_arg(tri)
-    tri.add_argument("--format", default="text", choices=["text", "json", "paths"])
 
     # blackhole
     bh = sub.add_parser("blackhole", help="Detect and mark blackhole files (semantic noise)")
@@ -388,21 +373,6 @@ def main():
                 print("\nModules:")
                 for m in result["modules"]:
                     print(f"  {m['module']}")
-
-    elif args.cmd == "triangulate":
-        # the fusion lives in magura: this command only forwards (simargl/triangulate.py)
-        try:
-            from magura.cli import main as magura_main
-        except ImportError:
-            from ..triangulate import MOVED
-            print(f"Error: {MOVED}", file=sys.stderr)
-            sys.exit(1)
-        fwd = ["triangulate", args.query, "--root", args.root, "--store-dir", args.store_dir,
-               "--top-n", str(args.top_n), "--format", args.format]
-        for flag, val in (("--project", args.project), ("--gamayun", args.gamayun), ("--map", args.map)):
-            if val:
-                fwd += [flag, val]
-        magura_main(fwd)
 
     elif args.cmd == "blackhole":
         from ..backends import make_backend

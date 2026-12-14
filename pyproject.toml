@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "simargl"
-version = "0.1.14"
+version = "0.1.15"
 description = "Task-to-code retrieval — MCP server and web UI"
 requires-python = ">=3.10"
 license = "MIT"
@@ -16,9 +16,6 @@ dependencies = [
     "mokosh>=0.1",       # gathers the task/commit database that simargl indexes
     "flask>=2.3",        # the web UI (simargl ui) — pure Python, installs anywhere, phones included
     "waitress>=2.1",
-    "gamayun-ontology>=0.1",      # triangulation: the statistical answer (ontology of the task history)
-    "svitovyd>=0.1.8",   # triangulation: the structural answer (map of the code)
-    "magura",            # triangulation lives there (simargl/triangulate.py forwards) — publish magura first
 ]
 
 [project.urls]
